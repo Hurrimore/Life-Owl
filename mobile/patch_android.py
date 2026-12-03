@@ -4,7 +4,7 @@ A = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'android', 'app', '
 man = os.path.join(A, 'AndroidManifest.xml')
 s = open(man, encoding='utf-8').read()
 if 'screenOrientation' not in s:
-    s = s.replace('<activity', '<activity\n            android:screenOrientation="sensorLandscape"', 1)
+    s = s.replace('<activity', '<activity\n            android:screenOrientation="fullUser"', 1)
 if 'hardwareAccelerated' not in s:
     s = s.replace('<application', '<application\n        android:hardwareAccelerated="true"', 1)
 open(man, 'w', encoding='utf-8').write(s)

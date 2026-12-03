@@ -215,7 +215,7 @@
       settings: { skin: 'violet', size: 'medium', notifications: false, gfx: '2d', tsh: 'off', qfont: 'normal', bgPreset: (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light-matte' : 'silk'), fx: 'none', lang: 'ru', flame: '1', flameCol: 'sun', flameFx: 'plain', doneCol: 'white', greet: 'auto', pad: 'glass', nstyle: 'plain', nfont: 'normal', tview: 'both', model: 'orb', layout: { custom: false, items: {}, hidden: [], models: [] }, blur: 'off', caps: Object.assign({}, CAPS_DEF), look: Object.assign({}, LOOK_DEF) },
       profile: { avatar: '' },
       tasks: [], projects: [], motivations: [], notes: [],
-      habits: [{ id: 'sys-enter', name: 'Зайти в приложение', icon: '📱', type: 'good', goal: 'Каждый день', created: t, log: {}, sys: true }],
+      habits: [],
       completed: {}, frozen: {}, talk: {}, models: [], pinned: [], hall: [], hallClosed: {}, hist: []
     };
   }
@@ -225,6 +225,14 @@
     st.rev = st.rev || 0; if (!st.ach || typeof st.ach !== 'object') st.ach = {};
     st.created = st.created || d.created;
     st.settings = Object.assign(d.settings, st.settings || {});
+    /* настройки внешнего вида — отдельно для компьютера и для телефона */
+    (function () {
+      var K = window.__loBase !== undefined ? 'm' : 'd';
+      if (!st.devSettings || typeof st.devSettings !== 'object') st.devSettings = {};
+      if (!st.devSettings.d && K === 'd') st.devSettings.d = st.settings;
+      if (!st.devSettings[K]) { var c = JSON.parse(JSON.stringify(st.devSettings.d || st.settings)); if (K === 'm') { c.layout = { custom: false, items: {}, hidden: [] }; delete c.zoom; delete c.n3z; } st.devSettings[K] = Object.assign(JSON.parse(JSON.stringify(d.settings)), c); }
+      st.settings = Object.assign(d.settings, st.devSettings[K]); st.devSettings[K] = st.settings;
+    })();
     if (!st.settings.look || typeof st.settings.look !== 'object') st.settings.look = {};
     st.settings.look = Object.assign({}, LOOK_DEF, st.settings.look);
     st.settings.caps = Object.assign({}, CAPS_DEF, st.settings.caps || {});
@@ -237,6 +245,9 @@
     if (!Array.isArray(st.models)) st.models = [];
     st.settings.model = 'none';
     if (!Array.isArray(st.pinned)) st.pinned = [];
+    if (!Array.isArray(st.chTpl)) st.chTpl = [];
+    if (!Array.isArray(st.choices)) st.choices = [];
+    if (!st.carried || typeof st.carried !== 'object') st.carried = {};
     st.tasks.forEach(function (k) { if (!Array.isArray(k.subs)) k.subs = []; });
     (st.projects || []).forEach(function (p) { (function fix(list) { (list || []).forEach(function (n) { if (n.subs && n.subs.length) { fix(n.subs); n.done = n.subs.every(function (q) { return q.done; }); } }); })(p.actions); });
     st.projects.forEach(function (p) { p.actions.forEach(function (x) { if (!Array.isArray(x.subs)) x.subs = []; }); });
@@ -249,7 +260,7 @@
     if (!Array.isArray(st.settings.layout.models)) st.settings.layout.models = [];
     st.projects.forEach(function (p) { if (!Array.isArray(p.actions)) p.actions = []; });
     st.habits.forEach(function (h) { if (!h.log) h.log = {}; });
-    (function () { var first = null; st.habits = st.habits.filter(function (h) { if (!h.sys) return true; if (!first) { first = h; h.id = 'sys-enter'; return true; } first.log = Object.assign({}, h.log, first.log); if (h.created && h.created < first.created) first.created = h.created; return false; }); })();
+    st.habits = (st.habits || []).filter(function (h) { return !h.sys; });
     return st;
   }
 
@@ -298,6 +309,7 @@
     out.hallClosed = Object.assign({}, R.hallClosed, L.hallClosed);
     ['completed', 'frozen'].forEach(function (k) { out[k] = Object.assign({}, R[k], L[k]); });
     out.talk = Object.assign({}, R.talk); Object.keys(L.talk || {}).forEach(function (d) { out.talk[d] = Math.max(out.talk[d] || 0, L.talk[d]); });
+    out.devSettings = Object.assign({}, L.devSettings, R.devSettings); (function () { var K = window.__loBase !== undefined ? 'm' : 'd'; out.devSettings[K] = L.settings; })();
     out.settings = L.settings; out.profile = L.profile || R.profile; out.draft = L.draft; out.created = (L.created && R.created) ? (L.created < R.created ? L.created : R.created) : (L.created || R.created);
     return out;
   }
@@ -508,16 +520,63 @@
       save();
     }
   }
+  function chSig(opts) { return (opts || []).map(function (o) { return (o.text || '').toLowerCase(); }).sort().join('|'); }
+  function chTplOf(opts, create) {
+    S.chTpl = S.chTpl || []; var sig = chSig(opts), tp = S.chTpl.filter(function (x) { return chSig(x.opts) === sig; })[0];
+    if (!tp && create) {
+      tp = { id: uid(), opts: opts.map(function (o) { return { text: o.text, icon: o.icon || '', subs: (o.subs || []).slice() }; }), pin: false, at: Date.now() };
+      S.chTpl.unshift(tp);
+      while (S.chTpl.length > 60) { var di = -1; for (var i = S.chTpl.length - 1; i >= 0; i--) if (!S.chTpl[i].pin) { di = i; break; } if (di < 0) break; S.chTpl.splice(di, 1); }
+    } else if (tp) tp.at = Date.now();
+    return tp;
+  }
+  function chWin(tp, t) { return { id: uid(), opts: JSON.parse(JSON.stringify(tp.opts)), date: t, picked: null, rep: !!tp.pin, tpl: tp.id }; }
+  function chSync(t) {
+    S.choices = S.choices || []; S.chTpl = S.chTpl || [];
+    S.choices.forEach(function (c) { if (!c.tpl || !byId(S.chTpl, c.tpl)) { var tp = chTplOf(c.opts, true); c.tpl = tp.id; if (c.rep !== false && !c.mig) tp.pin = true; c.mig = 1; } });
+    S.choices = S.choices.filter(function (c) {
+      var tp = byId(S.chTpl, c.tpl), pin = !!(tp && tp.pin);
+      if (c.picked) return c.picked >= t;
+      return pin || !c.date || c.date >= t;
+    });
+    S.chTpl.forEach(function (tp) { if (tp.pin && !S.choices.some(function (c) { return c.tpl === tp.id; })) S.choices.push(chWin(tp, t)); });
+    S.choices.forEach(function (c) { var tp = byId(S.chTpl, c.tpl); c.rep = !!(tp && tp.pin); });
+  }
   function ensurePinned() {
     var t = today();
+    /* выборочные действия: любой созданный выбор остаётся в «Выборах» (история). Закреплённый шаблон каждое утро даёт новое окно выбора;
+       незакреплённые окна прошлых дней уходят в историю выборов, а не пропадают */
+    chSync(t);
+    /* невыполненные дела прошлых дней не теряются — переходят на сегодня */
+    S.carried = S.carried || {};
+    if (!S.carried[t]) {
+      S.carried[t] = 1; var ks = Object.keys(S.carried); if (ks.length > 8) ks.sort().slice(0, ks.length - 8).forEach(function (x) { delete S.carried[x]; });
+      var prev = {}; S.tasks.forEach(function (k) { if (k.date === t) prev[(k.text || '').trim().toLowerCase()] = 1; });
+      var last = ''; S.tasks.forEach(function (k) { if (k.date < t && k.date > last) last = k.date; });
+      if (last) S.tasks.slice().forEach(function (k) {
+        var key = (k.text || '').trim().toLowerCase();
+        if (k.date !== last || k.done || k.opt || k.tpl || k.ch || k.link || !key || prev[key]) return;
+        if (S.hallClosed && S.hallClosed[normAct(k.text)]) return;
+        prev[key] = 1;
+        S.tasks.push({ id: uid(), text: k.text, icon: k.icon, done: false, date: t, cat: Date.now(), from: k.date, note: k.note || '', at: k.at || '', ev: k.ev || 0, ind: !!k.ind, ints: (k.ints || []).map(function (x) { return Object.assign({}, x, { id: uid(), done: false }); }), subs: (k.subs || []).map(function (x) { return { id: uid(), text: x.text, done: false, opt: !!x.opt }; }) });
+      });
+      /* всё, что было вчера и не закреплено, остаётся в истории — можно вернуть или закрепить */
+      if (last) S.tasks.forEach(function (k) {
+        if (k.date !== last || k.tpl || k.ch || k.link || !(k.text || '').trim()) return;
+        var key2 = (k.text || '').trim().toLowerCase();
+        if (S.tasks.some(function (x) { return x.date === t && (x.text || '').trim().toLowerCase() === key2; })) return;
+        if ((S.hist || []).some(function (e) { return e.why === 'past' && (e.k.text || '').trim().toLowerCase() === key2; })) return;
+        S.hist = S.hist || []; S.hist.unshift({ id: uid(), k: JSON.parse(JSON.stringify(k)), why: 'past', at: Date.now(), p: null }); if (S.hist.length > 500) S.hist.length = 500;
+      });
+    }
     S.pinned.forEach(function (p) {
       if (S.tasks.some(function (k) { return k.date === t && k.tpl === p.id; })) return;
-      S.tasks.push({ id: uid(), text: p.text, icon: p.icon, done: false, date: t, tpl: p.id, ind: !!p.ind, at: p.at || '', ev: p.ev || 0, note: p.note || '', opt: !!p.opt, subs: (p.subs || []).map(function (s, i) { return { id: uid(), text: s, done: false, opt: !!(p.subOpt && p.subOpt[i]) }; }) });
+      S.tasks.push({ id: uid(), text: p.text, icon: p.icon, done: false, date: t, tpl: p.id, ints: (p.ints || []).map(function (x) { return Object.assign({}, x, { id: uid() }); }), ind: !!p.ind, at: p.at || '', ev: p.ev || 0, note: p.note || '', opt: !!p.opt, subs: (p.subs || []).map(function (s, i) { return { id: uid(), text: s, done: false, opt: !!(p.subOpt && p.subOpt[i]) }; }) });
     });
   }
   function ensureSysHabit() {
     var t = today(), ch = false;
-    S.habits.forEach(function (h) { if (h.sys && !h.log[t]) { h.log[t] = true; ch = true; } });
+    
     if (ch) save();
   }
 
@@ -591,7 +650,7 @@
     var lp = g.P[g.P.length - 1], n = g.P.length;
     h += '<circle class="c-pulse" cx="' + lp.x + '" cy="' + lp.y + '" r="5"/><g class="c-dots">' + g.P.map(function (p, i) {
       var last = i === n - 1;
-      if (n > 32 && !last) return '';
+      if (n > 14 && !last) return '';
       return '<circle class="c-dot' + (last ? ' last' : '') + '" data-i="' + i + '" style="--i:' + i + '" cx="' + p.x + '" cy="' + p.y + '" r="' + (last ? 5 : 3.5) + '"/>';
     }).join('') + '</g>';
     var step = Math.max(1, Math.ceil(n / 7));
@@ -674,12 +733,12 @@
     var m = $('#modal'), was = m.classList.contains('open') ? m.querySelector('.modal-card') : null, keepTop = was ? was.scrollTop : 0, cls = was && was.className.indexOf('sty-card') >= 0 ? was.className : null;
     m.innerHTML = '<div class="modal-bg" data-action="modal-close"></div><div class="modal-card glass ' + (wide ? 'wide' : '') + '">' + html + '</div>';
     if (!was) void m.offsetWidth;
-    m.classList.add('open');
+    m.classList.add('open'); document.body.classList.add('mo');
     if (was) { var nc = m.querySelector('.modal-card'); if (nc) { nc.style.transition = 'none'; nc.scrollTop = keepTop; } }
   }
   function closeModal() {
     var m = $('#modal');
-    m.classList.remove('open');
+    m.classList.remove('open'); document.body.classList.remove('mo');
     modalCfg = null; UI.stylesOpen = false; UI.helpOpen = false;
     setTimeout(function () { if (!m.classList.contains('open')) m.innerHTML = ''; }, 320);
   }
@@ -972,17 +1031,18 @@
     ['today', 'Ежедневник', 'home'], ['notes', 'Заметки', 'chat'],
     ['projects', 'Проекты', 'folder'], ['habits', 'Привычки', 'check'], ['kpd', 'КПД', 'bars'], ['ach', 'Достижения', 'trophy'], ['hall', 'Доска почёта', 'medal'], ['settings', 'Настройки', 'gear']
   ];
+  /* не перерисовываем неизменный кусок: иначе пламя и аватар пересоздаются при каждом действии и мигают */
+  function setHtml(el, h) { if (el && el.__h !== h) { el.innerHTML = h; el.__h = h; } }
   function renderNav() {
-    $('#nav').innerHTML = NAV.map(function (n) {
+    setHtml($('#nav'), NAV.map(function (n) {
       return '<button class="nav-i ' + (UI.view === n[0] ? 'on' : '') + '" data-action="nav" data-view="' + n[0] + '">' + ic(n[2]) + '<span>' + esc(n[1]) + '</span></button>';
-    }).join('');
+    }).join(''));
   }
   function renderTop() {
     var si = streakInfo();
-    $('#streak-chip').innerHTML = FLAME('hdr') + '<b>' + si.streak + '</b> ' + plural(si.streak, ['день', 'дня', 'дней']);
+    setHtml($('#streak-chip'), FLAME('hdr') + '<b>' + si.streak + '</b> ' + plural(si.streak, ['день', 'дня', 'дней']));
     var av = $('#avatar');
-    if (S.profile.avatar) av.innerHTML = '<img src="' + S.profile.avatar + '" alt="">';
-    else av.innerHTML = '<span>' + esc((USER || '?').charAt(0).toUpperCase()) + '</span>';
+    setHtml(av, S.profile.avatar ? '<img src="' + S.profile.avatar + '" alt="">' : '<span>' + esc((USER || '?').charAt(0).toUpperCase()) + '</span>');
   }
 
   /* ---------- вид: Сегодня ---------- */
@@ -1186,7 +1246,7 @@
   function intsDone(k) {
     var any = false, ok = true;
     (k.ints || []).forEach(function (it) {
-      if (it.k === 'hab') { var h = byId(S.habits, it.hid); if (!h) return; any = true; if (!h.log[k.date]) ok = false; }
+      if (it.k === 'hab') { var h = byId(S.habits, it.hid); if (!h) return; any = true; if (!habSt(h, k.date)) ok = false; }
       else { var p = byId(S.projects, it.pid); if (!p) return; any = true; if (intCount(k, p) < INT_MIN) ok = false; }
     });
     return any && ok;
@@ -1225,12 +1285,12 @@
       if (it.k === 'hab') {
         var h = byId(S.habits, it.hid); if (!h) return '';
         var st = habSt(h, k.date), bad = h.type === 'bad';
-        return '<div class="sub int-h-row int-hab st-' + (st || 'none') + (st === 'ok' ? ' done' : '') + '"><span class="int-dot hb-' + (bad ? 'bad' : 'good') + '">' + (bad ? WARN_SVG : ic('tick')) + '</span><span class="txt"><b>' + esc(h.name) + '</b><em class="t-link">' + (bad ? 'вредная привычка' : 'полезная привычка') + '</em></span>' + habBtns(h, k.date, arch) + '</div>';
+        return '<div class="sub int-h-row int-hab st-' + (st || 'none') + (st ? ' marked' : '') + (st === 'ok' ? ' done' : '') + '">' + (st ? '<i class="int-ck ' + st + '" title="Отмечено">✓</i>' : '') + '<span class="int-dot hb-' + (bad ? 'bad' : 'good') + '">' + (bad ? WARN_SVG : ic('tick')) + '</span><span class="txt"><b>' + esc(h.name) + '</b><em class="t-link">' + (bad ? 'вредная привычка' : 'полезная привычка') + '</em></span>' + habBtns(h, k.date, arch) + '</div>';
       }
       var p = byId(S.projects, it.pid); if (!p) return '';
       var nodes = intNodes(k, p), dn = nodes.filter(function (x) { return x.n.done; }).length, okc = dn >= INT_MIN;
       var isInt = function (q) { return q && q.from === k.id && q.day === k.date; };
-      return '<div class="sub int-h-row int-proj"><span class="int-dot">' + intIc('proj') + '</span><span class="txt"><b>' + esc(p.name) + '</b><em class="t-link">проект</em><em class="int-cnt' + (okc ? ' ok' : '') + '" title="Записей за день">' + dn + ' / ' + INT_MIN + '</em></span>' + (arch ? '' : '<button class="chip-t sm int-did" data-action="int-did" data-tid="' + k.id + '" data-pid="' + p.id + '">＋ Записать дело</button>') + '</div>' +
+      return '<div class="sub int-h-row int-proj' + (okc ? ' marked' : '') + '">' + (okc ? '<i class="int-ck ok" title="Достаточно дел за день">✓</i>' : '') + '<span class="int-dot">' + intIc('proj') + '</span><span class="txt"><b>' + esc(p.name) + '</b><em class="t-link">проект</em><em class="int-cnt' + (okc ? ' ok' : '') + '" title="Записей за день">' + dn + ' / ' + INT_MIN + '</em></span>' + (arch ? '' : '<button class="chip-t sm int-did" data-action="int-did" data-tid="' + k.id + '" data-pid="' + p.id + '">＋ Записать дело</button>') + '</div>' +
         nodes.filter(function (x) { return !isInt(x.par); }).map(function (x) { return intNodeHtml(k, p, x.n, 1, arch, x.par ? x.par.text : ''); }).join('');
     }).join('') + '</div>';
   }
@@ -1266,8 +1326,8 @@
     }).join('');
     var GOLD = 100, inG = st >= GOLD, gp = Math.min(100, Math.round(st / GOLD * 1000) / 10);
     var gtip = inG ? 'Золотое время: ' + st + ' ' + plural(st, ['день', 'дня', 'дней']) + ' подряд. Ты полностью вшит в ритм.' : 'Золотое время начинается со 100 дней серии. Осталось ' + (GOLD - st) + ' ' + plural(GOLD - st, ['день', 'дня', 'дней']);
-    return '<div class="lad"><div class="lad-top"><b>' + stageLabel(i) + '</b><span>' + (nx ? 'до «' + nx[1] + '»: ' + (nx[0] - st) + ' ' + plural(nx[0] - st, ['день', 'дня', 'дней']) : 'вершина пройдена') + '</span></div>' +
-      '<div class="lad-steps">' + cols + '</div>' +
+    return '<div class="lad"><div class="lad-top"><b>' + stageLabel(i) + '</b></div><div class="lad-frame">' +
+      '<div class="lad-steps">' + cols + '</div><div class="lad-cap">' + (nx ? 'до <em class="stg">' + nx[1] + '</em>: ' + (nx[0] - st) + ' ' + plural(nx[0] - st, ['день', 'дня', 'дней']) : 'вершина пройдена') + '</div></div>' +
       (inG ? '<div class="gt2 on"><div class="gt2-h"><span class="gt2-ic">✦</span><b>Золотое время</b><em>' + st + ' ' + plural(st, ['день', 'дня', 'дней']) + '</em></div><div class="gt2-bar"><i style="width:100%"></i><u></u></div></div>' : '') + '</div>';
   }
   function weekModal() {
@@ -1517,14 +1577,15 @@
     }
     var secs = ACH_BR.map(function (b) {
       var arr = ACH.filter(function (a) { return a.br === b[0]; }), n = arr.filter(function (a) { return S.ach && S.ach[a.id]; }).length, pc = arr.length ? Math.round(n / arr.length * 100) : 0;
-      var rows = order(b[0], null).map(row).join(''); if (!rows) return '';
+      var rowsA = order(b[0], null), lim = (UI.achMore && UI.achMore[b[0]]) || 12; if (!rowsA.length) return '';
+      var rows = rowsA.slice(0, lim).map(row).join('') + (rowsA.length > lim ? '<button class="ach-more" data-action="ach-more" data-b="' + b[0] + '">Показать ещё ' + Math.min(12, rowsA.length - lim) + ' · осталось ' + (rowsA.length - lim) + '</button>' : '');
       var open = f !== 'all' || !!UI.achBr[b[0]];
       return '<section class="glass ach-br ' + (open ? 'open' : '') + '" data-b="' + b[0] + '"><button class="ab-h" data-action="ach-br" data-b="' + b[0] + '"><span class="ab-ic"><svg viewBox="0 0 24 24">' + SVG[ACH_BIC[b[0]] || 'star'] + '</svg></span><h3>' + (en ? b[3] : b[2]) + '</h3><div class="progress sm"><i style="width:' + pc + '%"></i></div><em>' + n + ' / ' + arr.length + '</em><svg class="ab-chev" viewBox="0 0 24 24">' + SVG.chevD + '</svg></button>' +
         (open ? '<div class="ab-body">' + rows + '</div>' : '') + '</section>';
     }).join('');
     return '<div class="page-head"><span class="page-ico">' + ic('trophy') + '</span><div><h1 class="title">Достижения</h1></div>' +
       '<div class="tabs sm">' + [['all', 'Все'], ['got', 'Получены'], ['open', 'Доступны']].map(function (x) { return '<button class="tab sm ' + (f === x[0] ? 'on' : '') + '" data-action="ach-f" data-f="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
-      '<section class="glass ach-top"><div class="at-lvl"><small>Уровень</small><b>' + lvl + '</b></div><div class="at-bar"><div class="progress"><i style="width:' + into + '%"></i></div><span>' + into + ' / 100 очков опыта · всего ' + xp + '</span></div><div class="at-cnt"><b>' + got + ' / ' + ACH.length + '</b><small>достижений</small></div></section>' +
+      '<section class="glass ach-top"><div class="at-ring"><svg viewBox="0 0 64 64"><circle class="r-bg" cx="32" cy="32" r="27"/><circle class="r-fg" cx="32" cy="32" r="27" transform="rotate(-90 32 32)" style="stroke-dashoffset:' + (169.65 * (1 - Math.min(100, into) / 100)).toFixed(1) + '"/></svg><b>' + lvl + '</b></div><div class="at-info"><b>Уровень ' + lvl + '</b><span>До следующего: ' + (100 - into) + ' оч. · всего ' + xp + '</span></div><div class="at-cnt"><b>' + got + ' / ' + ACH.length + '</b><small>достижений</small></div></section>' +
       '<div class="ach-list">' + (secs || '<div class="empty">Ничего не найдено</div>') + '</div>';
   }
   /* ---------- доска почёта: личные победы из Ежедневника ---------- */
@@ -1603,54 +1664,113 @@
       '<label class="did-l">Иконка почёта</label>' + icRow(I.icon, 'hh-ic') + '<label class="did-l">Ради чего</label><textarea id="hh-why" class="did-in" rows="2" maxlength="300" placeholder="Цель, мечта, причина">' + esc(I.why || '') + '</textarea>' +
       '<div class="did-ft"><button class="btn-soft" data-action="modal-close">Отмена</button><button class="btn-primary" data-action="hh-save">На доску почёта</button></div>');
   }
+  /* ---------- доска почёта: стена с рамками ---------- */
+  var WL_FR = [['wood', 'Орех'], ['gold', 'Золото'], ['onyx', 'Оникс'], ['marble', 'Мрамор'], ['neon', 'Неон'], ['emerald', 'Изумруд']];
+  var WL_MAT = [['#f3ead7', 'Слоновая кость'], ['#2b3350', 'Сланец'], ['#14224a', 'Ночь'], ['#5a1d2e', 'Бордо'], ['#1d4a3a', 'Хвоя'], ['#d9c3a0', 'Песок'], ['#3a2a5a', 'Аметист'], ['#0d0f1a', 'Уголь']];
+  var WL_SZ = [['s', 'Малый'], ['m', 'Средний'], ['l', 'Большой']];
+  function wlFrame(h) { return h.frame || (h.kind === 'hab' ? 'wood' : 'gold'); }
+  function wlMat(h) { return h.mat || (wlFrame(h) === 'marble' ? '#2b3350' : '#14224a'); }
+  function wlArt(h) {
+    if (h.photo) return '<img src="' + h.photo + '" alt="" draggable="false">';
+    if (h.icon) return '<span class="wl-emo">' + esc(h.icon) + '</span>';
+    return '<svg viewBox="0 0 24 24" class="wl-med">' + SVG.medal + '</svg>';
+  }
+  function wlPiece(h, big) {
+    return '<div class="wl-frame f-' + wlFrame(h) + '"><div class="wl-mat" style="--mat:' + wlMat(h) + '">' + wlArt(h) + '</div></div>';
+  }
   function viewHall() {
     UI.hallOpen = UI.hallOpen || {};
-    var list = (S.hall || []).slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
-    var total = list.reduce(function (t, h) { return t + (h.days || 0); }, 0);
-    hallSync(); list = (S.hall || []).slice().sort(function (a, b) { return ordIdx('hall', a.kind === 'hab' ? 'hab' : 'act') - ordIdx('hall', b.kind === 'hab' ? 'hab' : 'act') || (b.at || 0) - (a.at || 0); });
-    total = list.reduce(function (t, h) { return t + hallDays(h); }, 0);
-    var cards = list.map(function (h) {
-      var open = !!UI.hallOpen[h.id], hb = h.kind === 'hab' ? byId(S.habits, h.hid) : null, days = hallDays(h), bad = hb && hb.type === 'bad';
-      var medal = h.icon ? '<span class="hc-emo">' + esc(h.icon) + '</span>' : '<svg viewBox="0 0 24 24">' + SVG.medal + '</svg>';
-      var stage = '', foot = '';
-      if (h.kind === 'hab') {
-        var ST = [7, 14, 21, 30, 60, 90, 180, 365], nx = ST.filter(function (x) { return x > days; })[0], pv = ST.filter(function (x) { return x <= days; }).pop() || 0;
-        stage = '<div class="hc-st"><span class="hc-tag ' + (h.won ? 'won' : bad ? 'rem' : 'run') + '">' + (h.won ? 'Победа' : bad ? 'Ремиссия' : 'Закрепляю') + '</span>' +
-          (h.won ? '' : '<div class="progress sm"><i style="width:' + (nx ? Math.round((days - pv) / (nx - pv) * 100) : 100) + '%"></i></div><small>' + (nx ? 'до ' + nx + ' ' + plural(nx, ['дня', 'дней', 'дней']) + ': ' + (nx - days) : 'вершина') + '</small>') + '</div>';
-        if (!h.won) foot = '<button class="chip-t sm win" data-action="hall-win" data-id="' + h.id + '">' + (bad ? 'Я победил привычку' : 'Привычка закреплена') + '</button>';
-      }
-      var when = h.from ? esc(fmtLong(h.from)) + (h.to && h.to !== h.from ? ' — ' + esc(fmtLong(h.to)) : '') : esc(fmtLong(h.date || today()));
-      return '<article class="hall-c ' + (open ? 'open' : '') + (h.kind === 'hab' ? ' hab' : '') + (h.won ? ' won' : '') + '"><div class="hc-plate"><div class="hc-medal">' + medal + '</div></div>' +
-        '<div class="hc-main"><h3>' + esc(h.name) + '</h3><div class="hc-dates">' + (h.kind === 'hab' ? (h.won ? 'Победа · ' : 'С ') : 'Выполнено · ') + when + '</div>' + stage + (h.why ? '<blockquote>' + esc(h.why) + '</blockquote>' : '') + '</div>' +
-        '<div class="hc-days"><b>' + days + '</b><span>' + plural(days, ['день', 'дня', 'дней']) + (h.kind === 'hab' && !h.won ? (bad ? ' без срыва' : ' подряд') : '') + '</span></div>' +
-        (open ? '<div class="hc-more"><small>' + (h.kind === 'hab' ? 'Привычка' : 'Закрытые действия') + '</small>' + (h.names || []).map(function (n) { return '<span>' + esc(n) + '</span>'; }).join('') + '<small>На доске с ' + esc(fmtLong(h.date || today())) + '</small></div>' : '') +
-        '<div class="hc-foot"><button class="chip-t sm" data-action="hall-open" data-id="' + h.id + '">' + (open ? 'Свернуть' : 'Подробнее') + '</button>' + foot + '<span></span><button class="ico-btn sm ar-pin' + ((S.profile.show || []).indexOf('h:' + h.id) >= 0 ? ' on' : '') + '" data-action="show-toggle" data-k="h:' + h.id + '" title="В профиль">' + ic('pin') + '</button><button class="ico-btn sm" data-action="hall-edit" data-id="' + h.id + '" title="Изменить">' + ic('pencil') + '</button><button class="ico-btn sm" data-action="hall-del" data-id="' + h.id + '" title="Убрать с доски">' + ic('trash') + '</button></div></article>';
+    hallSync();
+    var list = (S.hall || []).slice().sort(function (a, b) { return ordIdx('hall', a.kind === 'hab' ? 'hab' : 'act') - ordIdx('hall', b.kind === 'hab' ? 'hab' : 'act') || (b.at || 0) - (a.at || 0); });
+    var total = list.reduce(function (t, h) { return t + hallDays(h); }, 0);
+    var items = list.map(function (h, i) {
+      var days = hallDays(h), hb = h.kind === 'hab' ? byId(S.habits, h.hid) : null, bad = hb && hb.type === 'bad';
+      var tag = h.kind === 'hab' ? '<em class="wl-tag ' + (h.won ? 'won' : bad ? 'rem' : 'run') + '">' + (h.won ? 'Победа' : bad ? 'Ремиссия' : 'Закрепляю') + '</em>' : '';
+      return '<article class="wl-i sz-' + (h.size || 'm') + '" style="--d:' + Math.min(i, 8) * 70 + 'ms;--sw:' + (i % 2 ? 1 : -1) + '">' +
+        '<svg class="wl-str" viewBox="0 0 100 26" preserveAspectRatio="none"><path d="M6 26L50 3 94 26"/><circle cx="50" cy="3" r="3.4"/></svg>' +
+        '<div class="wl-sw" data-action="hall-det" data-id="' + h.id + '">' + wlPiece(h) +
+        '<button type="button" class="wl-dots" data-action="hall-menu" data-id="' + h.id + '" title="Ещё">' + ic('dots') + '</button>' +
+        (h.won ? '<i class="wl-star">★</i>' : '') + '</div>' +
+        '<div class="wl-plate" data-action="hall-det" data-id="' + h.id + '"><b>' + esc(h.name) + '</b><span><strong>' + days + '</strong> ' + plural(days, ['день', 'дня', 'дней']) + '</span>' + tag + '</div></article>';
     }).join('');
-    return '<div class="page-head"><span class="page-ico">' + ic('medal') + '</span><div><h1 class="title">Доска почёта</h1></div><div class="hall-hb"><div class="hf-pick" title="Рамка карточек">' + [['crown', 'Корона'], ['laurel', 'Лавр'], ['royal', 'Рубин'], ['neon', 'Неон']].map(function (f) { return '<button class="hf-b hf-' + f[0] + ((S.settings.hallFrame || 'crown') === f[0] ? ' on' : '') + '" data-action="hall-frame" data-f="' + f[0] + '" title="' + f[1] + '"><i></i></button>'; }).join('') + '</div><button class="ico-btn ord-b" data-action="ord-open" data-o="hall" title="Порядок">⇅</button><button class="btn-primary" data-action="hall-add">Добавить личное достижение</button></div></div>' +
-      '<section class="glass hall-top"><div><b>' + list.length + '</b><small>на доске</small></div><div><b>' + total + '</b><small>дней дисциплины</small></div></section>' +
-      (cards ? '<div class="hall-grid" data-hf="' + (S.settings.hallFrame || 'crown') + '">' + cards + '</div>' : '<div class="glass hall-empty"><svg viewBox="0 0 24 24">' + SVG.medal + '</svg><b>Доска пока пуста</b></div>');
+    return '<div class="page-head"><span class="page-ico">' + ic('medal') + '</span><div><h1 class="title">Доска почёта</h1></div><div class="hall-hb"><button class="ico-btn ord-b" data-action="ord-open" data-o="hall" title="Порядок">⇅</button><button class="btn-primary" data-action="hall-add">Добавить личное достижение</button></div></div>' +
+      '<section class="wl-wall"><div class="wl-crown"></div><div class="wl-stat"><div><b>' + list.length + '</b><small>на доске</small></div><div><b>' + total + '</b><small>дней дисциплины</small></div></div>' +
+      (items ? '<div class="wl-grid">' + items + '</div>' : '<div class="wl-empty"><svg class="wl-str" viewBox="0 0 100 26" preserveAspectRatio="none"><path d="M6 26L50 3 94 26"/><circle cx="50" cy="3" r="3.4"/></svg><div class="wl-frame f-wood"><div class="wl-mat" style="--mat:#14224a"><svg viewBox="0 0 24 24" class="wl-med">' + SVG.medal + '</svg></div></div><b>Стена пока пуста</b><button class="btn-primary" data-action="hall-add">Повесить первое достижение</button></div>') +
+      '<div class="wl-ledge"></div></section>';
   }
+  function hallDetModal(h) {
+    var days = hallDays(h), hb = h.kind === 'hab' ? byId(S.habits, h.hid) : null, bad = hb && hb.type === 'bad', stage = '', foot = '';
+    if (h.kind === 'hab') {
+      var ST = [7, 14, 21, 30, 60, 90, 180, 365], nx = ST.filter(function (x) { return x > days; })[0], pv = ST.filter(function (x) { return x <= days; }).pop() || 0;
+      stage = h.won ? '<div class="wd-st"><em class="wl-tag won">Победа</em></div>' : '<div class="wd-st"><em class="wl-tag ' + (bad ? 'rem' : 'run') + '">' + (bad ? 'Ремиссия' : 'Закрепляю') + '</em><div class="progress sm"><i style="width:' + (nx ? Math.round((days - pv) / (nx - pv) * 100) : 100) + '%"></i></div><small>' + (nx ? 'до ' + nx + ' ' + plural(nx, ['дня', 'дней', 'дней']) + ': ' + (nx - days) : 'вершина') + '</small></div>';
+      if (!h.won) foot = '<button class="btn-soft" data-action="hall-win" data-id="' + h.id + '">' + (bad ? 'Я победил привычку' : 'Привычка закреплена') + '</button>';
+    }
+    var when = h.from ? esc(fmtLong(h.from)) + (h.to && h.to !== h.from ? ' — ' + esc(fmtLong(h.to)) : '') : esc(fmtLong(h.date || today()));
+    openModal('<div class="wd"><div class="wd-art">' + wlPiece(h) + '</div><h3>' + esc(h.name) + '</h3><div class="wd-days"><b>' + days + '</b> ' + plural(days, ['день', 'дня', 'дней']) + (h.kind === 'hab' && !h.won ? (bad ? ' без срыва' : ' подряд') : '') + '</div><div class="wd-when">' + (h.kind === 'hab' ? (h.won ? 'Победа · ' : 'С ') : 'Выполнено · ') + when + '</div>' + stage +
+      (h.why ? '<p class="wd-why">' + esc(h.why) + '</p>' : '') +
+      ((h.names || []).length ? '<div class="hc-more"><small>' + (h.kind === 'hab' ? 'Привычка' : 'Закрытые действия') + '</small>' + h.names.map(function (n) { return '<span>' + esc(n) + '</span>'; }).join('') + '</div>' : '') +
+      '<div class="modal-actions">' + foot + '<button class="btn-soft" data-action="hall-menu" data-id="' + h.id + '">Ещё</button><button class="btn-primary" data-action="modal-close">Закрыть</button></div></div>');
+  }
+  function hallMenuModal(h) {
+    var inP = (S.profile.show || []).indexOf('h:' + h.id) >= 0;
+    var R = function (a, i, t, cls) { return '<button class="wm-r' + (cls ? ' ' + cls : '') + '" data-action="' + a + '" data-id="' + h.id + '"><span>' + i + '</span><b>' + t + '</b></button>'; };
+    openModal('<div class="wm"><div class="wm-head"><div class="wm-mini">' + wlPiece(h) + '</div><div><b>' + esc(h.name) + '</b><small>' + hallDays(h) + ' ' + plural(hallDays(h), ['день', 'дня', 'дней']) + '</small></div></div>' +
+      R('hall-edit', ic('pencil'), 'Название, описание, фото') + R('hall-style', '🎨', 'Рамка и фон') + R('hall-size', '↔', 'Размер: ' + WL_SZ.filter(function (x) { return x[0] === (h.size || 'm'); })[0][1]) +
+      R('hall-prof', ic('pin'), inP ? 'Убрать из профиля' : 'Показать в профиле') + R('hall-del', ic('trash'), 'Убрать с доски', 'danger') + '</div>');
+  }
+  function hallStyleModal(h) {
+    openModal('<div class="ws"><h3>Рамка и фон</h3><div class="ws-prev" id="ws-prev">' + wlPiece(h) + '</div>' +
+      '<div class="ws-l">Рамка</div><div class="ws-fr">' + WL_FR.map(function (f) { return '<button type="button" class="ws-f' + (wlFrame(h) === f[0] ? ' on' : '') + '" data-action="wl-frame" data-id="' + h.id + '" data-f="' + f[0] + '"><i class="wl-frame f-' + f[0] + '"><b></b></i><span>' + f[1] + '</span></button>'; }).join('') + '</div>' +
+      '<div class="ws-l">Фон</div><div class="ws-mt">' + WL_MAT.map(function (m) { return '<button type="button" class="ws-m' + (wlMat(h) === m[0] ? ' on' : '') + '" style="background:' + m[0] + '" title="' + m[1] + '" data-action="wl-mat" data-id="' + h.id + '" data-m="' + m[0] + '"></button>'; }).join('') + '</div>' +
+      '<div class="ws-l">Размер</div><div class="ws-sz">' + WL_SZ.map(function (z) { return '<button type="button" class="ws-s' + ((h.size || 'm') === z[0] ? ' on' : '') + '" data-action="wl-size" data-id="' + h.id + '" data-z="' + z[0] + '">' + z[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="modal-actions"><button class="btn-primary" data-action="modal-close">Готово</button></div></div>');
+  }
+  function wlRefresh(h) {
+    var pv = $('#ws-prev'); if (pv) pv.innerHTML = wlPiece(h);
+    $$('#modal .ws-f').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-f') === wlFrame(h)); });
+    $$('#modal .ws-m').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-m') === wlMat(h)); });
+    $$('#modal .ws-s').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-z') === (h.size || 'm')); });
+    save(); render();
+  }
+  function hallEditModal(h) {
+    UI.hall = UI.hall || {}; UI.hall.edit = { id: h.id, icon: h.icon || '', photo: h.photo || '' };
+    openModal('<div class="we"><h3>Изменить достижение</h3><div class="we-art"><div class="we-pv" id="we-pv">' + wlPiece({ frame: wlFrame(h), mat: wlMat(h), photo: h.photo, icon: h.icon }) + '</div><div class="we-b"><button type="button" class="btn-soft" data-action="hall-photo">Фото из галереи</button><button type="button" class="btn-soft" id="we-rm" data-action="hall-photo-del"' + (h.photo ? '' : ' style="display:none"') + '>Убрать фото</button></div></div>' +
+      '<div class="fld"><span>Или иконка</span>' + icRow(h.icon || '', 'hall-ice') + '</div><div class="fld"><span>Название</span><input id="he-n" maxlength="80" value="' + esc(h.name) + '"></div><div class="fld"><span>Описание</span><textarea id="he-w" rows="3" maxlength="400" placeholder="Ради чего это было">' + esc(h.why || '') + '</textarea></div>' +
+      '<div class="modal-actions"><button class="btn-soft" data-action="modal-close">Отмена</button><button class="btn-primary" data-action="he-save">Сохранить</button></div></div>');
+  }
+  function weRefresh() { var I = UI.hall.edit, h = byId(S.hall, I.id); if (!h) return; var pv = $('#we-pv'); if (pv) pv.innerHTML = wlPiece({ frame: wlFrame(h), mat: wlMat(h), photo: I.photo, icon: I.icon }); var rm = $('#we-rm'); if (rm) rm.style.display = I.photo ? '' : 'none'; $$('#modal .ic-b').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-e') === I.icon && !I.photo); }); }
   /* История действий: скрытые, удалённые и убранные ради выбора — отсюда их можно вернуть */
   function histPush(k, why) {
-    S.hist = S.hist || []; S.hist.unshift({ id: uid(), k: JSON.parse(JSON.stringify(k)), why: why, at: Date.now() }); if (S.hist.length > 150) S.hist.length = 150;
+    S.hist = S.hist || []; var pp = k.tpl ? byId(S.pinned, k.tpl) : null;
+    S.hist.unshift({ id: uid(), k: JSON.parse(JSON.stringify(k)), why: why, at: Date.now(), p: pp ? JSON.parse(JSON.stringify(pp)) : null }); if (S.hist.length > 500) S.hist.length = 500;
     if (k.tpl) S.pinned = (S.pinned || []).filter(function (p) { return p.id !== k.tpl; });
     S.tasks = S.tasks.filter(function (x) { return x.id !== k.id; });
   }
-  var HIST_WHY = { hid: ['Скрыто', 'eyeOff'], del: ['Удалено', 'trash'], ch: ['Ушло в выбор', 'loop'] };
+  var HIST_WHY = { hid: ['Скрыто', 'eyeOff'], del: ['Удалено', 'trash'], ch: ['Ушло в выбор', 'loop'], nch: ['Не выбрано', 'loop'], chd: ['Выбрано', 'tick'], past: ['Прошлые дни', 'cal'] };
   function histModal() {
-    var L = S.hist || [];
-    openModal('<div class="hist"><div class="chm-title"><span class="chm-tic">' + ic('hist') + '</span><b>История действий</b><small>скрытые, удалённые и убранные ради выбора — верни обратно в один клик</small></div>' +
-      (L.length ? '<div class="hist-list">' + L.map(function (e) {
-        var w = HIST_WHY[e.why] || ['Убрано', 'hist'], n = (e.k.subs || []).length;
-        return '<div class="hist-r"><span class="hist-i">' + (e.k.icon ? esc(e.k.icon) : ic(w[1])) + '</span><div class="hist-t"><b>' + esc(e.k.text) + '</b><small><em class="hw-' + e.why + '">' + w[0] + '</em>' + (n ? ' · ' + n + ' ' + plural(n, ['поддействие', 'поддействия', 'поддействий']) : '') + ' · ' + esc(fmtShort(ds(new Date(e.at)))) + '</small></div>' +
-          '<button class="chip-t sm" data-action="hist-back" data-id="' + e.id + '">Вернуть</button><button class="ico-btn sm" data-action="hist-del" data-id="' + e.id + '" title="Удалить навсегда">' + ic('trash') + '</button></div>';
-      }).join('') + '</div>' : '<div class="hist-empty">' + ic('hist') + '<b>Здесь пока пусто</b><span>Скрывай действия кнопкой с глазом — они не удалятся, а появятся здесь.</span></div>') +
-      '<div class="modal-actions">' + (L.length ? '<button class="btn-soft" data-action="hist-clear">Очистить всё</button>' : '') + '<button class="btn-primary" data-action="modal-close">Готово</button></div></div>', true);
+    var rows = (S.hist || []).map(function (e) { return { at: e.at || 0, h: e }; }).concat((S.chTpl || []).map(function (tp) { return { at: tp.at || 0, c: tp }; }));
+    rows.sort(function (x, y) { return y.at - x.at; });
+    var body = rows.map(function (r) {
+      if (r.c) {
+        var tp = r.c, has = (S.choices || []).some(function (c) { return c.tpl === tp.id && !c.picked; }), n = tp.opts.length;
+        return '<div class="hist-r chh-r' + (tp.pin ? ' pinned' : '') + '"><span class="hist-i">⑂</span><div class="hist-t"><b>' + tp.opts.map(function (o) { return esc(((o.icon || '') + ' ' + o.text).trim()); }).join(' <em class="chh-or">или</em> ') + '</b><small>Выбор · ' + n + ' ' + plural(n, ['вариант', 'варианта', 'вариантов']) + (tp.pin ? ' · <em class="hw-chd">закреплён</em>' : '') + '</small></div>' +
+          '<button class="ico-btn sm' + (tp.pin ? ' on pinon' : '') + '" data-action="chh-pin" data-id="' + tp.id + '" title="' + (tp.pin ? 'Открепить' : 'Закрепить на каждый день') + '">' + ic('pin') + '</button>' +
+          '<button class="chip-t sm" data-action="chh-add" data-id="' + tp.id + '"' + (has ? ' disabled' : '') + '>' + (has ? 'Уже сегодня' : 'На сегодня') + '</button>' +
+          '<button class="ico-btn sm" data-action="chh-del" data-id="' + tp.id + '" title="Удалить">' + ic('trash') + '</button></div>';
+      }
+      var e = r.h, w = HIST_WHY[e.why] || ['Убрано', 'hist'], n = (e.k.subs || []).length;
+      return '<div class="hist-r"><span class="hist-i">' + (e.k.icon ? esc(e.k.icon) : ic(w[1])) + '</span><div class="hist-t"><b>' + esc(e.k.text) + '</b><small><em class="hw-' + e.why + '">' + w[0] + '</em>' + (n ? ' · ' + n + ' ' + plural(n, ['поддействие', 'поддействия', 'поддействий']) : '') + ' · ' + esc(fmtShort(ds(new Date(e.at)))) + '</small></div>' +
+        '<button class="ico-btn sm" data-action="hist-pin" data-id="' + e.id + '" title="Закрепить на каждый день">' + ic('pin') + '</button><button class="chip-t sm" data-action="hist-back" data-id="' + e.id + '">Вернуть</button><button class="ico-btn sm" data-action="hist-del" data-id="' + e.id + '" title="Удалить навсегда">' + ic('trash') + '</button></div>';
+    }).join('');
+    openModal('<div class="hist"><div class="chm-title"><span class="chm-tic">' + ic('hist') + '</span><b>История</b></div>' +
+      (rows.length ? '<div class="hist-list">' + body + '</div>' : '<div class="hist-empty">' + ic('hist') + '<b>Пусто</b></div>') +
+      '<div class="modal-actions">' + ((S.hist || []).length ? '<button class="btn-soft" data-action="hist-clear">Очистить</button>' : '') + '<button class="btn-primary" data-action="modal-close">Готово</button></div></div>', true);
   }
+  function chhModal() { histModal(); }
   function choiceHtml() {
     var list = (S.choices || []).filter(function (c) { return !c.picked; }); if (!list.length) return '';
     return list.map(function (c) {
-      return '<div class="ch-win"><div class="ch-wh"><span class="ch-wi">⑂</span><b>Сделай выбор</b><small>одно действие на сегодня</small><button class="ico-btn sm" data-action="ch-del" data-id="' + c.id + '" title="Убрать выбор">' + ic('close') + '</button></div><div class="ch-wo">' +
+      return '<div class="ch-win"><div class="ch-wh"><span class="ch-wi">⑂</span><b>Сделай выбор</b> <small>одно действие на сегодня</small><button class="ico-btn sm' + (c.rep ? ' on' : '') + '" data-action="ch-rep" data-id="' + c.id + '" title="Закрепить выбор на каждый день">' + ic('pin') + '</button><button class="ico-btn sm" data-action="ch-del" data-id="' + c.id + '" title="Убрать выбор">' + ic('close') + '</button></div><div class="ch-wo">' +
         c.opts.map(function (o, i) {
           return (i ? '<div class="ch-or"><span>или</span></div>' : '') + '<button type="button" class="ch-op" data-action="ch-pick" data-id="' + c.id + '" data-i="' + i + '"><span class="ch-oi">' + (o.icon || (i + 1)) + '</span><span class="ch-ot"><b>' + esc(o.text) + '</b>' + ((o.subs || []).length ? '<small>' + o.subs.length + ' ' + plural(o.subs.length, ['поддействие', 'поддействия', 'поддействий']) + '</small>' : '') + '</span><i class="ch-ok">' + ic('tick') + '</i></button>';
         }).join('') + '</div></div>';
@@ -1687,6 +1807,7 @@
     });
     var grid = ''; slots.forEach(function (h, i) { grid += h; if (i % 2 === 0 && i < slots.length - 1) grid += '<div class="chm-or"><span>или</span></div>'; });
     openModal('<div class="chm2"><div class="chm-title"><span class="chm-tic">⑂</span><b>Выборочное действие</b><small>выбери одно из нескольких — сегодня сделаешь только его</small></div>' +
+      ((S.chTpl || []).length ? '<div class="chm-tpl"><small>Мои шаблоны выбора</small><div>' + S.chTpl.map(function (x) { return '<span class="chm-tp"><button type="button" data-action="ch-tpl" data-id="' + x.id + '">' + x.opts.map(function (o) { return esc((o.icon || '') + ' ' + o.text).trim(); }).join(' ⑂ ') + '</button><i data-action="ch-tpl-del" data-id="' + x.id + '" title="Удалить шаблон">×</i></span>'; }).join('') + '</div></div>' : '') +
       '<div class="iq-tiles">' + tile('act', 'Действия', acts.length, 'hab') + tile('proj', 'Проекты', projs.length, 'proj') + '</div>' +
       '<div class="chm-pl"><div class="chm-pl-h"><b>' + (isA ? 'Текущие действия' : 'Текущие проекты') + '</b><input id="chm-q" type="search" placeholder="Поиск" value="' + esc(M.q || '') + '"></div><div class="chm-rows">' +
       (rows.length ? rows.map(function (r) { return '<button type="button" class="chm-row' + (q && r.n.toLowerCase().indexOf(q) < 0 ? ' hid' : '') + '" data-action="ch-fill" data-v="' + esc(r.n) + '" data-id="' + r.id + '">' + (r.ic ? '<span class="chm-ri">' + esc(r.ic) + '</span>' : '<span class="chm-ri">' + intIc(isA ? 'hab' : 'proj') + '</span>') + '<b>' + esc(r.n) + '</b><i>＋</i></button>'; }).join('') : '<div class="empty sm">' + (isA ? 'На сегодня действий нет — впиши название ниже' : 'Проектов пока нет') + '</div>') + '</div></div>' +
@@ -1754,16 +1875,18 @@
         return '<div class="sub ' + (s.done ? 'done' : '') + '"><button class="check sm ' + (s.done ? 'on' : '') + '" data-action="sub-toggle" data-id="' + k.id + '" data-sid="' + s.id + '"' + (arch ? ' disabled' : '') + '>' + (s.done ? ic('tick') : '') + '</button><span class="txt">' + esc(s.text) + (s.opt ? '<em class="t-opt">необяз.</em>' : '') + '</span></div>';
       }).join('') + '</div>' : '';
       var dueH = dueChip(k, arch), noteH = k.note ? '<div class="t-note"><span>📝</span><p>' + esc(k.note) + '</p></div>' : '';
-      return '<div class="trow"><div class="row task ' + (k.done ? 'done' : '') + '">' +
+      var isNew = UI.seenRows && !UI.seenRows[k.id] && !arch;
+      return '<div class="trow' + (isNew ? ' row-new' : '') + '"><div class="row task ' + (k.done ? 'done' : '') + '">' +
         '<button class="check ' + (k.done ? 'on' : '') + '" data-action="task-toggle" data-id="' + k.id + '"' + (arch ? ' disabled' : '') + '>' + (k.done ? ic('tick') : '') + '</button>' +
-        (k.icon ? '<span class="emo">' + esc(k.icon) + '</span>' : '') + '<span class="txt">' + esc(k.text) + (k.opt ? '<em class="t-opt">необяз.</em>' : '') + (k.ch ? '<em class="t-link">выборочное</em>' : '') + (k.link ? '<em class="t-link">' + (k.link.k === 'hab' ? 'привычка' : 'проект') + '</em>' : '') + dueH + '</span>' + (k.link && k.link.k === 'hab' && byId(S.habits, k.link.hid) ? habBtns(byId(S.habits, k.link.hid), k.date, arch) : '') +
+        (k.icon ? '<span class="emo">' + esc(k.icon) + '</span>' : '') + '<span class="txt">' + esc(k.text) + (k.opt ? '<em class="t-opt">необяз.</em>' : '') + (k.ch ? '<em class="t-link">выборочное</em>' : '') + (k.from ? '<em class="t-link" title="Не выполнено ' + esc(fmtShort(k.from)) + '">перенесено</em>' : '') + (k.link ? '<em class="t-link">' + (k.link.k === 'hab' ? 'привычка' : 'проект') + '</em>' : '') + dueH + '</span>' + (k.link && k.link.k === 'hab' && byId(S.habits, k.link.hid) ? habBtns(byId(S.habits, k.link.hid), k.date, arch) : '') +
         (k.ind && n ? '<i class="lvl ' + lvl + '" title="Сложность: ' + n + ' поддействий"></i>' : '') +
         (arch || k.link ? '' : '<button class="ico-btn" data-action="task-sub" data-id="' + k.id + '" title="Добавить поддействие">＋</button>') + ((n || nI) ? '<button class="sub-cnt" data-action="task-open" data-id="' + k.id + '">' + (n ? dn + '/' + n : '🔗 ' + nI) + ' <b class="' + (open ? 'up' : '') + '">▾</b></button>' : '') +
-        (arch || k.link ? '' : '<button class="ico-btn ' + (k.tpl ? 'pinon' : '') + '" data-action="task-pin" data-id="' + k.id + '" title="Закрепить на каждый день">' + ic('pin') + '</button>') +
+        (arch || k.link ? '' : '<button class="ico-btn ' + (k.tpl || (k.ch && k.chTpl && (byId(S.chTpl || [], k.chTpl) || {}).pin) ? 'pinon' : '') + '" data-action="task-pin" data-id="' + k.id + '" title="Закрепить на каждый день">' + ic('pin') + '</button>') +
         (k.link ? '' : '<button class="ico-btn" data-action="' + (nI ? 'int-edit' : 'task-edit') + '" data-id="' + k.id + '" title="Редактировать">' + ic('pencil') + '</button>') +
         (arch ? '' : '<button class="ico-btn" data-action="task-hide" data-id="' + k.id + '" title="Скрыть (останется в истории)">' + ic('eyeOff') + '</button>') +
         '<button class="ico-btn" data-action="task-del" data-id="' + k.id + '" title="Удалить">' + ic('trash') + '</button></div>' + noteH + subs + (open ? intsHtml(k, arch) : '') + '</div>';
     }).join('') : '<div class="empty">' + (arch ? 'В этот день действий не было.' : 'Пока пусто') + '</div>';
+    if (!arch) { var sr = {}; list.forEach(function (k) { sr[k.id] = 1; }); UI.seenRows = sr; }
     var gr = greeting(), lay = S.settings.layout, wkOn = !S.settings.hideWeek && !arch;
     var heroH = '<div class="hero"><div class="hero-text"><h1 class="hello">' + gr[0] + '</h1><p class="sub">' + gr[1] + '</p>' + (wkOn && !lay.custom ? weekChip() : '') + '</div>' + (arch || !modelHtml() ? '' : '<div class="model-wrap">' + modelHtml() + '</div>') + '</div>';
     var tasksH = '<section class="glass tasks pad-' + (S.settings.pad || 'glass') + '"><div class="tasks-head"><span class="ti">' + ic('cal') + '</span><b>' + (arch ? 'Действия за ' + esc(fmtLong(t)) : 'Твои действия на сегодня') + '</b><button class="ico-btn sm ord-b" data-action="ord-open" data-o="day" title="Порядок блоков">⇅</button>' + (arch ? '' : '<button class="hist-b" data-action="hist-open" title="История действий">' + ic('hist') + '<span>История</span>' + ((S.hist || []).length ? '<i>' + S.hist.length + '</i>' : '') + '</button>') +
@@ -1775,7 +1898,7 @@
     var dock = arch ? '' : '<div class="fab-dock"><button class="fab-add" data-action="task-add" title="Добавить действие"><span>＋</span>Действие</button>' + (UI.layEdit ? '<button class="fab-edit on" data-action="lay-done">Готово</button>' : '<button class="fab-edit" data-action="lay-edit" title="Менять расположение и размер блоков">✎ Редактировать</button>') + '</div>';
     var chBtn = '<button class="btn-add" data-action="ch-add"><span class="plus">＋</span><span>Добавить выборочное действие</span></button>';
     var parts = { hero: heroH, tasks: tasksH, msg: msgH, add: addH, kpd: kpdH, week: '<div class="wk-solo">' + (wkOn ? weekChip() : '') + '</div>', int: '<button class="btn-add" data-action="int-quick"><span class="plus">＋</span><span>Добавить взаимодействие</span></button>', choice: chBtn };
-    if (lay.custom && !arch) {
+    if (lay.custom && !arch && !document.body.classList.contains('pt')) {
       lay.hidden = lay.hidden || []; if (!lay.v34) { lay.v34 = 1; ['int', 'choice'].forEach(function (h) { if (lay.hidden.indexOf(h) < 0) lay.hidden.push(h); }); }
       var ed = !!UI.layEdit, LY = layItems(), hid = lay.hidden || [];
       var ids = Object.keys(LAY_DEF).filter(function (id) { return hid.indexOf(id) < 0 && (id !== 'week' || wkOn); }), Hh = 0;
@@ -1891,7 +2014,7 @@
       var pc = projPct(p), dn = p.actions.filter(function (a) { return a.done; }).length;
       return '<div class="glass pcard ' + (cur && cur.id === p.id ? 'sel' : '') + '" data-action="proj-select" data-id="' + p.id + '">' +
         avatarOrIcon(p.avatar, p.icon, 'md') +
-        '<div class="pc-body"><div class="pc-top"><b>' + esc(p.name) + '</b><span class="badge ' + p.status + '">' + STATUS[p.status] + '</span></div>' +
+        '<div class="pc-body"><div class="pc-top"><b>' + esc(p.name) + '</b>' + (p.actions.length && pc === 100 ? '<i class="int-ck ok pc-ck" title="Все действия выполнены">✓</i>' : '') + '<span class="badge ' + p.status + '">' + STATUS[p.status] + '</span></div>' +
         '<div class="pc-bot"><div class="progress"><i style="width:' + pc + '%"></i></div><small>' + dn + ' / ' + p.actions.length + ' ' + plural(p.actions.length, ['действие', 'действия', 'действий']) + '</small><b>' + pc + '%</b></div></div></div>';
     }).join('') : '<div class="empty">' + (ps.length ? 'В этой категории проектов нет.' : 'Проектов пока нет. Создай первый!') + '</div>';
     return '<div class="page-head"><span class="page-ico">' + ic('folder') + '</span><div><h1 class="title">Проекты</h1><p class="sub2">Планируй. Выполняй. Достигай.</p></div><div class="tabs">' + tabs + '</div></div>' +
@@ -2067,7 +2190,8 @@
         var d = addDays(ws, i), on = !!h.log[d], fut = d > t;
         cells += '<button class="hc ' + (on ? 'on' : '') + (fut ? ' fut' : '') + '" ' + (fut ? 'disabled' : '') + ' data-action="hab-toggle" data-id="' + h.id + '" data-date="' + d + '">' + (on ? ic('tick') : '') + '</button>';
       }
-      return '<div class="hrow' + (h.type === 'bad' ? ' bad' : '') + '"><span class="hemo">' + esc(h.icon) + '<span class="hb-ic ' + (h.type === 'bad' ? 'bad' : 'good') + '" title="' + (h.type === 'bad' ? 'Вредная привычка' : 'Полезная привычка') + '">' + (h.type === 'bad' ? WARN_SVG : ic('tick')) + '</span></span><div class="hn"><b>' + esc(h.name) + '</b><small>' + esc(h.goal || '') + '</small></div>' +
+      var stT = habSt(h, t);
+      return '<div class="hrow' + (h.type === 'bad' ? ' bad' : '') + (stT ? ' marked' : '') + '">' + '<span class="hemo">' + esc(h.icon) + '<span class="hb-ic ' + (h.type === 'bad' ? 'bad' : 'good') + '" title="' + (h.type === 'bad' ? 'Вредная привычка' : 'Полезная привычка') + '">' + (h.type === 'bad' ? WARN_SVG : ic('tick')) + '</span></span><div class="hn"><b>' + esc(h.name) + '</b><small>' + esc(h.goal || '') + '</small></div>' +
         '<div class="hcells">' + cells + '</div>' + (h.sys ? '' : '<span class="hb-today">' + habBtns(h, t, false) + '</span>') + '<span class="pct">' + pc + '%</span>' +
         '<button class="ico-btn sm" data-action="hab-edit" data-id="' + h.id + '">' + ic('pencil') + '</button>' +
         '<button class="ico-btn sm" data-action="hab-del" data-id="' + h.id + '">' + ic('trash') + '</button></div>';
@@ -2099,17 +2223,18 @@
     }
     var good = rate('good'), bad = rate('bad');
     var tabs = [['all', 'Все'], ['good', 'Полезные'], ['bad', 'Вредные']].map(function (f) {
-      return '<button class="tab ' + (UI.habFilter === f[0] ? 'on' : '') + '" data-action="hab-filter" data-f="' + f[0] + '">' + f[1] + '</button>';
+      var grp = hs.filter(function (h) { return !h.sys && (f[0] === 'all' || h.type === f[0]); }), allM = grp.length && grp.every(function (h) { return habSt(h, t); });
+      return '<button class="tab ' + (UI.habFilter === f[0] ? 'on' : '') + (allM ? ' allok' : '') + '" data-action="hab-filter" data-f="' + f[0] + '">' + f[1] + (allM ? ' <i class="tab-ck">✓</i>' : '') + '</button>';
     }).join('');
     return '<div class="page-head"><span class="page-ico solid">' + ic('check') + '</span><div><h1 class="title">Привычки</h1><p class="sub2">Формируй полезные привычки.<br>Избавляйся от вредных.</p></div>' +
       '<div class="glass hstats"><div><b>' + wpct + '%</b><small>Общий прогресс за неделю</small></div><div><b>' + wd + ' / ' + wt + '</b><small>Выполнено за неделю</small></div><div><b>+' + xpWeek + '</b><small>XP за привычки</small></div></div></div>' +
-      '<div class="hab-grid"><section class="glass hab-main"><div class="hm-head"><h3>Мои привычки</h3><div class="hm-btns"><button class="lib-btn" data-action="hab-lib"><span class="lib-ic">' + ic('shelf') + '</span><span class="lib-t"><b>Библиотека</b><small>100 готовых привычек</small></span></button><button class="btn-primary" data-action="hab-add">＋ Своя привычка</button></div></div>' +
+      '<div class="hab-grid"><section class="glass hab-main"><div class="hm-head"><h3>Мои привычки' + (hs.filter(function (h) { return !h.sys; }).length && hs.filter(function (h) { return !h.sys; }).every(function (h) { return habSt(h, t); }) ? ' <span class="allok-pill"><i>✓</i> всё отмечено</span>' : '') + '</h3><div class="hm-btns"><button class="lib-btn" data-action="hab-lib"><span class="lib-ic">' + ic('shelf') + '</span><span class="lib-t"><b>Библиотека</b><small>100 готовых привычек</small></span></button><button class="btn-primary" data-action="hab-add">＋ Своя привычка</button></div></div>' +
       '<div class="tabs sm">' + tabs + '</div><div class="hdays">' + header + '</div><div class="hlist">' + rows + '</div></section>' +
       '<section class="glass hab-an"><h3>Аналитика привычек <small>30 дней</small></h3>' + chartSvg({ id: 'ch-hab', pts: pts, labels: labels, ymax: 100, W: 520, H: 220 }) + '</section>' +
       '<section class="glass hab-ring"><h3>Полезные привычки</h3><div class="rr">' + ringSvg(good, 104) + '<p>Выполнено<br>за 30 дней</p></div></section>' +
       '<section class="glass hab-ring"><h3>Вредные привычки</h3><div class="rr">' + ringSvg(bad, 104) + '<p>Воздержался<br>за 30 дней</p></div></section>' +
-      '<section class="glass hab-rep"><div class="rep-head"><h3>Детальный отчёт</h3><div class="day-nav"><button class="ico-btn" data-action="hab-day" data-n="-1">' + ic('chevL') + '</button>' +
-      '<input type="date" id="hab-date" value="' + rd + '" min="' + habMin() + '" max="' + t + '"><button class="ico-btn" data-action="hab-day" data-n="1">' + ic('chevR') + '</button></div></div>' +
+      '<section class="glass hab-rep"><div class="rep-head"><h3>Детальный отчёт</h3><div class="day-nav"><button class="dn-b" data-action="hab-day" data-n="-1" aria-label="Назад">' + ic('chevL') + '</button>' +
+      '<label class="dn-pill"><span class="dn-ic">' + ic('cal') + '</span><span class="dn-t"><b>' + esc(fmtShort(rd)) + '</b><small>' + (rd === t ? 'сегодня' : rd === addDays(t, -1) ? 'вчера' : 'нажми, чтобы выбрать') + '</small></span><input type="date" id="hab-date" value="' + rd + '" min="' + habMin() + '" max="' + t + '"></label><button class="dn-b" data-action="hab-day" data-n="1" aria-label="Вперёд"' + (rd >= t ? ' disabled' : '') + '>' + ic('chevR') + '</button></div></div>' +
       '<div class="rep-sum"><b>' + okL.length + ' из ' + act.length + '</b> привычек выполнено — ' + esc(fmtLong(rd)) + '</div>' +
       '<div class="rep-cols"><div><h5>Выполнено</h5><ul>' + (okL.map(function (h) { return li(h, true); }).join('') || '<li class="none">—</li>') + '</ul></div>' +
       '<div><h5>Не выполнено</h5><ul>' + (noL.map(function (h) { return li(h, false); }).join('') || '<li class="none">—</li>') + '</ul></div></div></section></div>';
@@ -2162,9 +2287,9 @@
   /* шкала рангов: заполнение по всем рангам, тултип при наведении */
   function rankHtml(rk, tt) {
     var n = RANKS.length - 1, idx = RANKS.indexOf(rk.cur), pos = rk.next ? (idx + rk.prog) / n * 100 : 100;
-    var tip = rk.next ? tt.xp + ' / ' + rk.next.xp + ' XP до ранга «' + rk.next.name + '»' : 'Максимальный ранг · ' + tt.xp + ' XP';
+    var tip = rk.next ? tt.xp + ' / ' + rk.next.xp + ' XP до ранга ' + rk.next.name : 'Максимальный ранг · ' + tt.xp + ' XP';
     return '<section class="glass rank"><small>Текущий ранг</small><h2>' + esc(rk.cur.name) + '</h2>' +
-      '<p>' + (rk.next ? 'До ранга «' + esc(rk.next.name) + '» осталось ' + (rk.next.xp - tt.xp) + ' XP' : 'Максимальный ранг достигнут') + '</p>' +
+      '<p>' + (rk.next ? 'До ранга <em class="stg">' + esc(rk.next.name) + '</em> осталось ' + (rk.next.xp - tt.xp) + ' XP' : 'Максимальный ранг достигнут') + '</p>' +
       '<div class="xscale" data-tip="' + esc(tip) + '"><div class="xtrack"><i style="--w:' + pos.toFixed(1) + '%"></i></div>' +
       RANKS.map(function (r, i) {
         return '<span class="xnode' + (i <= idx ? ' got' : '') + (i === idx ? ' show' : '') + (i === 0 ? ' first' : i === n ? ' last' : '') + '" title="' + esc(r.name) + ' · ' + r.xp + ' XP" style="left:' + (i / n * 100) + '%"><b></b><small>' + esc(r.name) + '</small></span>';
@@ -2395,11 +2520,12 @@
     else if (tab !== 'notes' && tab !== 'greet') h = '<div class="sty-sec"><div class="sty-box">' + h + '</div></div>';
     return h;
   }
+  var stylePaneLazy = false;
   function stylesHtml() {
     var tab = UI.stylesTab || 'text';
     return '<div class="sty-head"><h3>Настройки стиля</h3><button class="btn-primary sm" data-action="modal-close">Готово</button></div>' +
       '<div class="sty"><nav class="sty-nav">' + STY_TABS.map(function (t) { return '<button class="sty-tab ' + (t[0] === tab ? 'on' : '') + '" data-action="sty-tab" data-t="' + t[0] + '"><svg class="tb-ic" viewBox="0 0 24 24">' + TB_IC[t[1]] + '</svg>' + t[2] + '</button>'; }).join('') +
-      '</nav><div class="sty-body">' + stylePane(tab) + '</div></div>';
+      '</nav><div class="sty-body"' + (stylePaneLazy ? ' data-lazy="1"' : '') + '>' + (stylePaneLazy ? '' : stylePane(tab)) + '</div></div>';
   }
   function langName() { var cur = S.settings.lang || 'ru', l = (window.LO_LANG ? window.LO_LANG.list : [['ru', 'Русский']]).filter(function (x) { return x[0] === cur; })[0]; return l ? l[1] : 'Русский'; }
   function langModal() {
@@ -2419,10 +2545,19 @@
       '<section class="glass set wide2 danger-zone"><div class="set-row"><div><h3>Сброс прогресса</h3></div>' +
       '<button class="btn-danger" data-action="reset-all">Сбросить весь прогресс</button></div></section></div>';
   }
-  function stylesModal() { UI.stylesOpen = true; openModal(stylesHtml(), true); var mc = $('#modal .modal-card'); if (mc) { mc.classList.add('xwide', 'sty-card'); mc.classList.remove('glass'); } }
+  function stylesModal() { UI.stylesOpen = true;
+    if (window.__loBase !== undefined) {
+      /* тяжёлое содержимое вкладки строим после старта анимации окна, чтобы открытие не проседало */
+      var tab0 = UI.stylesTab || 'text', full = stylesHtml, body = '';
+      stylePaneLazy = true; openModal(stylesHtml(), true); stylePaneLazy = false;
+      var mc0 = $('#modal .modal-card'); if (mc0) { mc0.classList.add('xwide', 'sty-card'); mc0.classList.remove('glass'); }
+      setTimeout(function () { requestAnimationFrame(function () { if (!UI.stylesOpen) return; var b = $('#modal .sty-body'); if (b && b.getAttribute('data-lazy')) { b.innerHTML = stylePane(tab0); b.removeAttribute('data-lazy'); enterAnim(b, { flat: true, dy: 10, dur: 320, gap: 30 }); } }); }, 230);
+      return;
+    }
+    openModal(stylesHtml(), true); var mc = $('#modal .modal-card'); if (mc) { mc.classList.add('xwide', 'sty-card'); mc.classList.remove('glass'); } }
   function stylesRefresh() {
     var card = $('#modal .modal-card'); if (!card) return; var b = card.querySelector('.sty-body'), sc = b ? b.scrollTop : 0;
-    card.innerHTML = stylesHtml(); b = card.querySelector('.sty-body'); if (b) b.scrollTop = sc;
+    var tmp = document.createElement('div'); tmp.innerHTML = stylesHtml(); morph(card, tmp, 0); b = card.querySelector('.sty-body'); if (b) b.scrollTop = sc;
   }
   function bgTf(L) { return 'translate(' + (L.bgX || 0) + '%,' + (L.bgY || 0) + '%) rotate(' + (L.bgRot || 0) + 'deg) scale(' + ((L.bgScale || 100) / 100) + ')'; }
   /* редактор положения фона: двигать / вращать / масштабировать на самом фоне */
@@ -2510,12 +2645,12 @@
   var HG_GLASS = 'M10 6H50V14C50 28 34 36 34 45C34 54 50 62 50 76V84H10V76C10 62 26 54 26 45C26 36 10 28 10 14Z';
   function talkCard() {
     var ticks = '';
-    for (var i = 0; i < 12; i++) ticks += '<line x1="35" y1="5" x2="35" y2="' + (i % 3 ? 8 : 10) + '" transform="rotate(' + i * 30 + ' 35 35)"/>';
+    for (var i = 0; i < 60; i++) ticks += '<line class="' + (i % 5 ? 'm' : 'h') + '" x1="35" y1="' + (i % 5 ? 6.6 : 5.6) + '" x2="35" y2="' + (i % 5 ? 7.8 : 9.4) + '" transform="rotate(' + i * 6 + ' 35 35)"/>';
     return '<div class="talk glass-in"><div class="tk-top"><svg class="hg" viewBox="0 0 60 90"><defs><clipPath id="hgc"><path d="' + HG_GLASS + '"/></clipPath></defs>' +
       '<g clip-path="url(#hgc)"><rect id="hgT" class="sand" x="0" y="6" width="60" height="39"/><rect id="hgB" class="sand" x="0" y="84" width="60" height="0"/></g>' +
       '<line id="hgS" class="stream" x1="30" y1="45" x2="30" y2="84"/><path class="hg-glass" d="' + HG_GLASS + '"/><rect class="hg-cap" x="6" y="2" width="48" height="5" rx="2"/><rect class="hg-cap" x="6" y="83" width="48" height="5" rx="2"/></svg>' +
       '<div class="tk-mid"><div class="tk-label">⏱</div><div id="talk-clock" class="tk-clock">00:00:00</div><div id="talk-next" class="tk-next"></div></div>' +
-      '<svg class="dial" viewBox="0 0 70 70"><circle class="dl-face" cx="35" cy="35" r="32"/><g class="dl-tk">' + ticks + '</g><line id="dl-m" class="dl-m" x1="35" y1="35" x2="35" y2="14"/><line id="dl-s" class="dl-s" x1="35" y1="39" x2="35" y2="9"/><circle cx="35" cy="35" r="2.6" class="dl-c"/></svg></div>' +
+      '<svg class="dial" viewBox="0 0 70 70"><defs><radialGradient id="dlg" cx=".4" cy=".3" r=".9"><stop offset="0" stop-color="#ffffff" stop-opacity=".16"/><stop offset="1" stop-color="#ffffff" stop-opacity=".03"/></radialGradient></defs><circle class="dl-face" cx="35" cy="35" r="33"/><circle class="dl-trk" cx="35" cy="35" r="29.5"/><circle id="dl-p" class="dl-p" cx="35" cy="35" r="29.5" transform="rotate(-90 35 35)"/><g class="dl-tk">' + ticks + '</g><line id="dl-m" class="dl-m" x1="35" y1="37" x2="35" y2="17"/><line id="dl-s" class="dl-s" x1="35" y1="41" x2="35" y2="10"/><circle cx="35" cy="35" r="3" class="dl-c"/><circle cx="35" cy="35" r="1.1" class="dl-c2"/></svg></div>' +
       '<button id="talk-btn" class="btn-primary tk-btn" data-action="talk-toggle">Старт</button></div>';
   }
   function talkPaint() {
@@ -2528,6 +2663,7 @@
     $('#hgT').setAttribute('y', 6 + 39 * p); $('#hgT').setAttribute('height', 39 * (1 - p));
     $('#hgB').setAttribute('y', 84 - 39 * p); $('#hgB').setAttribute('height', 39 * p);
     var st = $('#hgS'); st.setAttribute('y2', 84 - 39 * p); st.style.opacity = run ? 1 : 0;
+    $('#dl-p').style.strokeDashoffset = 185.4 * (1 - p);
     $('#dl-s').setAttribute('transform', 'rotate(' + (tot % 60) * 6 + ' 35 35)');
     $('#dl-m').setAttribute('transform', 'rotate(' + (tot % 3600) / 10 + ' 35 35)');
     var b = $('#talk-btn'); b.textContent = run ? 'Пауза' : 'Продолжить'; b.classList.toggle('run', run);
@@ -2553,11 +2689,11 @@
     return '<span class="avatar ' + (cls || '') + '">' + (S.profile.avatar ? '<img src="' + S.profile.avatar + '" alt="">' : '<span>' + esc((USER || '?').charAt(0).toUpperCase()) + '</span>') + '</span>';
   }
   function profPopHtml() {
-    var s = profStats();
-    return '<div class="pp-head">' + avatarHtml('big') + '<div><b>' + esc(USER || '') + '</b><small>' + esc(s.rk.cur.name) + ' · ' + s.tt.xp + ' XP</small></div></div>' +
-      '<div class="pp-tiles"><div><b>' + s.si.streak + '</b><small>серия, дн.</small></div><div><b>' + fmtPct(s.year) + '%</b><small>КПД года</small></div><div><b>' + fmtPct(s.today) + '%</b><small>КПД сегодня</small></div></div>' +
-      '<div class="pp-rows"><div><span>Лучшая серия</span><b>' + s.bs + '</b></div><div><span>Заморозки</span><b>' + s.si.avail + '</b></div><div><span>Дней завершено</span><b>' + s.done + '</b></div><div><span>КПД за 30 дней</span><b>' + fmtPct(s.avg) + '%</b></div></div>' +
-      '<div class="pp-btns"><button class="btn-primary" data-action="prof-view">Посмотреть профиль</button><button class="btn-soft" data-action="prof-kpd">Детальный КПД</button></div>';
+    var s = profStats(), R = function (k, v) { return '<div><span>' + k + '</span><b>' + v + '</b></div>'; };
+    return '<div class="pp-head">' + avatarHtml('big') + '<div class="pp-who"><b>' + esc(USER || '') + '</b><small>' + esc(s.rk.cur.name) + ' · ' + s.tt.xp + ' XP</small></div></div>' +
+      '<div class="pp-rows">' + R('Регистрация', esc(fmtLong(S.created || today()))) + R('Серия', s.si.streak + ' ' + plural(s.si.streak, ['день', 'дня', 'дней'])) + R('Макс. серия', s.bs + ' ' + plural(s.bs, ['день', 'дня', 'дней'])) +
+      R('КПД года', fmtPct(s.year) + '%') + R('КПД за 30 дней', fmtPct(s.avg) + '%') + R('Дней завершено', s.done) + '</div>' +
+      '<div class="pp-btns"><button class="btn-primary" data-action="prof-view">Открыть профиль</button></div>';
   }
   function renderProf() { var p = $('#prof-pop'); p.innerHTML = profPopHtml(); p.classList.toggle('open', !!UI.profOpen); }
   function closeProf() { UI.profOpen = false; var p = $('#prof-pop'); if (p) p.classList.remove('open'); }
@@ -2592,7 +2728,7 @@
     }).join('');
     function tile(v, l) { return '<div class="pf-tile glass"><b>' + v + '</b><small>' + l + '</small></div>'; }
     return '<div class="page-head"><span class="page-ico">' + ic('chat') + '</span><div><h1 class="title">Профиль</h1><p class="sub2">Вся твоя статистика в одном месте.</p></div></div>' +
-      '<div class="pf-top glass">' + avatarHtml('huge') + '<div class="pf-who"><h2>' + esc(USER || '') + '</h2><div>' + esc(s.rk.cur.name) + ' · ' + t.xp + ' XP' + (s.rk.next ? ' · до «' + esc(s.rk.next.name) + '»: ' + (s.rk.next.xp - t.xp) + ' XP' : '') + '</div>' +
+      '<div class="pf-top glass">' + avatarHtml('huge') + '<div class="pf-who"><h2>' + esc(USER || '') + '</h2><div>' + esc(s.rk.cur.name) + ' · ' + t.xp + ' XP' + (s.rk.next ? ' · до <em class="stg">' + esc(s.rk.next.name) + '</em>: ' + (s.rk.next.xp - t.xp) + ' XP' : '') + '</div>' +
       '<div class="progress"><i style="width:' + Math.round(s.rk.prog * 100) + '%"></i></div></div><button class="btn-soft" data-action="avatar-pick">Сменить аватарку</button></div>' +
       '<div class="pf-grid">' + tile(s.si.streak, 'текущая серия') + tile(s.bs, 'лучшая серия') + tile(s.done, 'дней завершено') + tile(s.si.avail, 'заморозок доступно') +
       tile(fmtPct(s.year) + '%', 'КПД года') + tile(fmtPct(s.today) + '%', 'КПД сегодня') + tile(fmtPct(s.avg) + '%', 'КПД за 30 дней') + tile(fmtPct(s.best) + '%', 'лучший день') + '</div>' +
@@ -2615,10 +2751,10 @@
   /* ---------- анимация фона: волны / снег / ничего ---------- */
   /* Дождь и снег рисуются один раз в «плитки», дальше их двигает только компоситор (CSS transform):
      без JS в каждом кадре, поэтому плавно на любой частоте экрана (60/120/165 Гц). */
-  var fxCache = {};
+  var fxCache = {}, fxCan = {};
   function fxTile(kind, T, n, light, seed) {
     var key = kind + T + (light ? 'L' : 'D') + seed; if (fxCache[key]) return fxCache[key];
-    var c = document.createElement('canvas'); c.width = c.height = T; var g = c.getContext('2d'), r = seed;
+    var c = document.createElement('canvas'); c.width = c.height = T; var g = c.getContext('2d'), r = seed; if (seed === 11 && kind === 'rain') g.globalAlpha = .65; if (seed === 9 && kind !== 'rain') g.globalAlpha = .7;
     function rnd() { r = (r * 16807) % 2147483647; return r / 2147483647; }
     if (kind === 'rain') {
       g.lineCap = 'round';
@@ -2634,6 +2770,7 @@
         for (var px = -T; px <= T; px += T) for (var py = -T; py <= T; py += T) { g.beginPath(); g.arc(fx + px, fy + py, rr, 0, 6.2832); g.fill(); }
       }
     }
+    fxCan[key] = c;
     return (fxCache[key] = 'url(' + c.toDataURL('image/png') + ')');
   }
   function fxOf() {
@@ -2645,18 +2782,32 @@
     var f = fxOf(), b = document.body, light = b.getAttribute('data-bg') === 'light-matte';
     if (S) { if (f.rain) flag('rain'); if (f.snow) flag('snow'); }
     b.setAttribute('data-fw', f.waves ? '1' : ''); b.setAttribute('data-fr', f.rain ? '1' : ''); b.setAttribute('data-fsn', f.snow ? '1' : ''); b.setAttribute('data-ft', f.storm ? '1' : '');
+    /* Большие слои дождя/снега раньше были фоном-картинкой: браузер растрит их в видеопамяти в полном разрешении экрана
+       (десятки МБ на слой) — на телефоне это давало подвисания при скролле. Теперь это <canvas> пониженного разрешения:
+       одна текстура в ~4 раза меньше, а двигает её по-прежнему только компоситор. */
     function tiles(id, kind, a, n1, n2, s1, s2, on) {
-      var box = $(id); if (!box) return; var key = kind + (light ? 'L' : 'D');
-      if (!on || box.getAttribute('data-k') === key) return;
+      var box = $(id); if (!box) return;
+      if (!on) return;
+      var k = Math.min(window.devicePixelRatio || 1, 1.5), f1 = box.querySelector('.f1'), f2 = box.querySelector('.f2');
+      var key = kind + (light ? 'L' : 'D') + '|' + f1.offsetWidth + 'x' + f1.offsetHeight + '|' + k;
+      if (box.getAttribute('data-k') === key) return;
       box.setAttribute('data-k', key);
-      var f1 = box.querySelector('.f1'), f2 = box.querySelector('.f2');
-      f1.style.backgroundImage = fxTile(kind, a[0], n1, light, s1); f2.style.backgroundImage = fxTile(kind, a[1], n2, light, s2);
+      [[f1, a[0], n1, s1], [f2, a[1], n2, s2]].forEach(function (q) {
+        var el = q[0], w = el.offsetWidth, h = el.offsetHeight; if (!w || !h) { box.removeAttribute('data-k'); return; }
+        fxTile(kind, q[1], q[2], light, q[3]);
+        var tile = fxCan[kind + q[1] + (light ? 'L' : 'D') + q[3]], cv = el.querySelector('canvas');
+        if (!cv) { cv = document.createElement('canvas'); el.appendChild(cv); }
+        cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+        var g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.imageSmoothingQuality = 'high';
+        g.fillStyle = g.createPattern(tile, 'repeat'); g.fillRect(0, 0, w, h);
+      });
     }
-    tiles('#fx-r', 'rain', [512, 384], 26, 14, 7, 11, f.rain);
+    tiles('#fx-r', 'rain', [256, 192], 7, 4, 7, 11, f.rain);
     tiles('#fx-s', 'snow', [512, 400], 36, 20, 5, 9, f.snow);
     var w = S && S.settings.look && S.settings.look.waveCol, st = document.body.style;
     if (w) { st.setProperty('--wave1', w); st.setProperty('--wave2', hueShift(w, 40)); } else { st.removeProperty('--wave1'); st.removeProperty('--wave2'); }
   }
+  var fxRz; window.addEventListener('resize', function () { clearTimeout(fxRz); fxRz = setTimeout(function () { if (S) applyFx(); }, 350); });
   function talkSync() {
     var want = false;
     if (want && !UI.talkStart) { UI.talkStart = Date.now(); UI.talkDay = today(); }
@@ -2733,6 +2884,35 @@
     }
   }
   window.addEventListener('resize', function () { if (S) layFitAll(); });
+  /* «умное» обновление: неизменные блоки остаются на месте (не мигают, не теряют прокрутку и введённый текст), заменяется только то, что реально поменялось */
+  function morph(a, b, d) {
+    var i, an, bn, x, y;
+    if (d > 0) {
+      var A = a.attributes, B = b.attributes;
+      for (i = A.length - 1; i >= 0; i--) if (!b.hasAttribute(A[i].name)) a.removeAttribute(A[i].name);
+      for (i = 0; i < B.length; i++) if (a.getAttribute(B[i].name) !== B[i].value) a.setAttribute(B[i].name, B[i].value);
+    }
+    var ac = a.childNodes, bc = b.childNodes;
+    if (ac.length !== bc.length || d > 5) { a.innerHTML = b.innerHTML; return; }
+    for (i = 0; i < bc.length; i++) {
+      x = ac[i]; y = bc[i];
+      if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { a.replaceChild(y.cloneNode(true), x); continue; }
+      if (y.nodeType === 3) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; continue; }
+      if (y.nodeType !== 1) continue;
+      if (x.outerHTML === y.outerHTML) continue;
+      if (/^(INPUT|TEXTAREA|SELECT|CANVAS|IMG|SVG)$/i.test(y.nodeName) && y.nodeName.toLowerCase() !== 'svg') { a.replaceChild(y.cloneNode(true), x); continue; }
+      if (y.nodeName.toLowerCase() === 'svg') { a.replaceChild(y.cloneNode(true), x); continue; }
+      morph(x, y, d + 1);
+    }
+  }
+  /* смена периода: анимируется только график — линия дорисовывается, заливка и точки проявляются */
+  function chartIntro() {
+    var svg = $('#view .chart'); if (!svg || !svg.animate) return;
+    var E = 'cubic-bezier(.4,0,.2,1)';
+    $$('.c-line, .c-glow', svg).forEach(function (p) { p.animate([{ strokeDasharray: '1', strokeDashoffset: 1 }, { strokeDasharray: '1', strokeDashoffset: 0 }], { duration: 750, easing: E, fill: 'backwards' }); });
+    var a = $('.c-area', svg); if (a) a.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 650, delay: 250, easing: E, fill: 'backwards' });
+    $$('.c-dot, .c-pulse, .c-tag', svg).forEach(function (d) { d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 600, fill: 'backwards' }); });
+  }
   function render() {
     autoDay();
     var v = $('#view');
@@ -2740,12 +2920,18 @@
     var SCR = ['.pcards', '.n3-feed', '.n3-side', '.task-list', '.hall-grid', '.ach-grid', '.hlist', '.alist', '.lb[data-b="tasks"] .lb-in', '.today-grid .tasks', '.lb[data-b="tasks"] .lb-sc'], keep = {};
     SCR.forEach(function (q) { var e = v.querySelector(q); if (e) keep[q] = e.scrollTop; });
     chartReg = [];
-    v.innerHTML = VIEWS[UI.view]() + catNote(UI.view);
+    var html;
+    try { html = VIEWS[UI.view]() + catNote(UI.view); }
+    catch (err) { if (window.console) console.error(err); html = '<div class="glass empty-err" style="padding:24px;text-align:center"><b>Не удалось показать раздел</b><p style="color:var(--muted)">Данные в порядке — попробуйте открыть другой раздел и вернуться.</p></div>'; }
+    if (UI.lastView === UI.view && !UI.hard && v.firstChild) { var tmp = document.createElement('div'); tmp.innerHTML = html; morph(v, tmp, 0); }
+    else v.innerHTML = html;
+    UI.lastView = UI.view; UI.hard = false;
     v.scrollTop = sc;
     SCR.forEach(function (q) { var e = v.querySelector(q); if (e && keep[q] != null) e.scrollTop = keep[q]; });
     fitCharts();
     layFitAll();
     chartReg.forEach(attachHover);
+    if (v.scrollTop !== sc) v.scrollTop = sc;
     UI.fresh = false;
     renderNav(); renderTop();
     if (UI.popOpen) renderPop();
@@ -2779,12 +2965,42 @@
     opts = opts || {};
     var kids = [].slice.call(root.children).filter(function (e) { return e.offsetHeight > 0 && getComputedStyle(e).position !== 'fixed'; });
     if (kids.length === 1 && kids[0].children.length > 1 && !opts.flat) kids = [].slice.call(kids[0].children).filter(function (e) { return e.offsetHeight > 0 && getComputedStyle(e).position !== 'fixed'; });
-    kids.slice(0, 10).forEach(function (el, i) {
-      el.animate([{ opacity: 0, transform: 'translate3d(0,' + (opts.dy || 16) + 'px,0) scale(.985)' }, { opacity: 1, transform: 'none' }],
-        { duration: opts.dur || 520, delay: i * (opts.gap || 42), easing: EASE_OUT, fill: 'backwards' });
+    var MB = window.__loBase !== undefined;
+    kids.slice(0, MB ? 6 : 10).forEach(function (el, i) {
+      el.animate([{ opacity: 0, transform: 'translate3d(0,' + (opts.dy || 16) + 'px,0)' + (MB ? '' : ' scale(.985)') }, { opacity: 1, transform: 'none' }],
+        { duration: MB ? Math.min(opts.dur || 520, 380) : (opts.dur || 520), delay: i * (MB ? 30 : (opts.gap || 42)), easing: EASE_OUT, fill: 'backwards' });
     });
   }
+  /* Телефон: переход в два такта. 1) мгновенно подсвечиваем вкладку и плавно гасим экран (дёшево, только opacity);
+     2) пока экран невидим, строим новую страницу (тяжёлая часть, её не видно); 3) мягко проявляем. Тяжёлая работа не попадает
+     в середину анимации. Частые нажатия не копятся: берётся только последнее, и переход не чаще, чем раз в ~0,45 с. */
+  var goBusy = false, goNext = null;
+  function goSoft(view) {
+    if (goBusy) { goNext = view; return; }
+    if (view === UI.view && !UI.fresh) return;
+    goBusy = true; window.__loBusy = true;
+    var v = $('#view'), done = function () { goBusy = false; window.__loBusy = false; if (goNext && goNext !== UI.view) { var n = goNext; goNext = null; goSoft(n); } else goNext = null; };
+    var ord = [].map.call(document.querySelectorAll('#nav .nav-i'), function (n) { return n.getAttribute('data-view'); }), dir = ord.indexOf(view) >= ord.indexOf(UI.view) ? 1 : -1;
+    UI.view = view; renderNav();
+    var out = v.animate ? v.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate3d(' + (-dir * 22) + 'px,0,0) scale(.985)' }], { duration: 150, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }) : null;
+    var step2 = function () {
+      UI.fresh = true; render(); v.scrollTop = 0;
+      if (out) out.cancel();
+      /* Появление в стиле «музыкального плеера»: блоки страницы выплывают каскадом, с упругим остановом и лёгким боковым сдвигом по направлению перехода */
+      var kids = [].slice.call(v.children).filter(function (e) { return e.offsetHeight > 0 && getComputedStyle(e).position !== 'fixed'; });
+      if (kids.length === 1 && kids[0].children.length > 1) kids = [].slice.call(kids[0].children).filter(function (e) { return e.offsetHeight > 0 && getComputedStyle(e).position !== 'fixed'; });
+      var last = null;
+      kids.slice(0, 8).forEach(function (el, i) {
+        if (!el.animate) return;
+        last = el.animate([{ opacity: 0, transform: 'translate3d(' + (dir * 30) + 'px,18px,0) scale(.97)' }, { opacity: 1, transform: 'none' }],
+          { duration: 560, delay: i * 45, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
+      });
+      setTimeout(done, Math.min(8, kids.length) * 45 + 260);
+    };
+    if (out) { out.onfinish = function () { requestAnimationFrame(step2); }; } else step2();
+  }
   function go(view) {
+    if (window.__loBase !== undefined && document.body.classList.contains('pt') && UI.ready) { goSoft(view); return; }
     UI.view = view;
     UI.fresh = true;
     var v = $('#view');
@@ -2793,7 +3009,7 @@
     v.scrollTop = 0;
     void v.offsetWidth;
     v.classList.add('in');
-    enterAnim(v);
+    enterAnim(v); UI.ready = true;
   }
 
   /* ---------- настройки применения ---------- */
@@ -2907,13 +3123,21 @@
     'task-open': function (el) { var id = el.getAttribute('data-id'), k = byId(S.tasks, id), cur = UI.taskOpen[id] !== undefined ? !!UI.taskOpen[id] : !!(k && k.ints && k.ints.length); UI.taskOpen[id] = !cur; softRender(); },
     'task-pin': function (el) {
       var k = byId(S.tasks, el.getAttribute('data-id')); if (!k) return;
+      if (k.ch && k.chTpl && byId(S.chTpl || [], k.chTpl)) { var ctp = byId(S.chTpl, k.chTpl); ctp.pin = !ctp.pin; (S.choices || []).forEach(function (c) { if (c.tpl === ctp.id) c.rep = ctp.pin; }); if (ctp.pin && !(S.choices || []).some(function (c) { return c.tpl === ctp.id; })) S.choices.push(chWin(ctp, today())); toast(ctp.pin ? 'Выбор закреплён: завтра снова появится окно выбора' : 'Выбор откреплён', true); save(); render(); return; }
       if (k.tpl) { S.pinned = S.pinned.filter(function (p) { return p.id !== k.tpl; }); k.tpl = null; toast('Больше не повторяется каждый день'); }
-      else { var id = uid(); S.pinned.push({ id: id, text: k.text, icon: k.icon, ind: !!k.ind, subs: (k.subs || []).map(function (s) { return s.text; }), at: k.at || '', ev: k.ev || 0, note: k.note || '' }); k.tpl = id; toast('Будет появляться каждый день', true); }
+      else { var id = uid(); S.pinned.push({ id: id, text: k.text, icon: k.icon, ind: !!k.ind, ints: (k.ints || []).map(function (x) { var y = Object.assign({}, x); delete y.id; delete y.done; return y; }), subs: (k.subs || []).map(function (s) { return s.text; }), at: k.at || '', ev: k.ev || 0, note: k.note || '' }); k.tpl = id; toast('Будет появляться каждый день', true); }
       save(); render();
     },
     'task-hide': function (el) { var k = byId(S.tasks, el.getAttribute('data-id')); if (!k) return; histPush(k, 'hid'); save(); render(); toast('Скрыто. Вернуть можно в «Истории»'); },
     'hist-open': function () { histModal(); },
-    'hist-back': function (el) { var i = (S.hist || []).findIndex(function (e) { return e.id === el.getAttribute('data-id'); }); if (i < 0) return; var e = S.hist.splice(i, 1)[0], k = e.k; k.date = today(); k.done = false; if (k.subs) k.subs.forEach(function (x) { x.done = false; }); S.tasks.push(k); save(); render(); histModal(); },
+    'hist-back': function (el) { var i = (S.hist || []).findIndex(function (e) { return e.id === el.getAttribute('data-id'); }); if (i < 0) return; var e = S.hist.splice(i, 1)[0], k = e.k; k.date = today(); k.done = false; if (e.p && !byId(S.pinned, e.p.id)) { S.pinned.push(e.p); k.tpl = e.p.id; } else k.tpl = null; if (k.subs) k.subs.forEach(function (x) { x.done = false; }); S.tasks.push(k); save(); render(); histModal(); },
+    'hist-pin': function (el) {
+      var i = (S.hist || []).findIndex(function (e) { return e.id === el.getAttribute('data-id'); }); if (i < 0) return;
+      var e = S.hist.splice(i, 1)[0], k = e.k; k.date = today(); k.done = false; k.from = null; if (k.subs) k.subs.forEach(function (x) { x.done = false; });
+      var id = uid(); S.pinned.push({ id: id, text: k.text, icon: k.icon, ind: !!k.ind, ints: (k.ints || []).map(function (x) { var y = Object.assign({}, x); delete y.id; delete y.done; return y; }), subs: (k.subs || []).map(function (s) { return s.text; }), at: k.at || '', ev: k.ev || 0, note: k.note || '' }); k.tpl = id;
+      if (k.ints) k.ints = k.ints.map(function (x) { return Object.assign({}, x, { id: uid() }); });
+      S.tasks.push(k); save(); render(); histModal(); toast('Закреплено: будет появляться каждый день', true);
+    },
     'hist-del': function (el) { S.hist = (S.hist || []).filter(function (e) { return e.id !== el.getAttribute('data-id'); }); save(); histModal(); render(); },
     'hist-clear': function () { S.hist = []; save(); histModal(); render(); },
     'task-del': function (el) { var k = byId(S.tasks, el.getAttribute('data-id')); if (!k) return; if ((k.text || '').trim()) histPush(k, 'del'); else S.tasks = S.tasks.filter(function (x) { return x.id !== k.id; }); save(); render(); },
@@ -2994,6 +3218,7 @@
       if (addLinked({ k: 'hab', hid: h.id }, (h.type === 'bad' ? 'Сегодня без: ' : '') + h.name, h.icon || (h.type === 'bad' ? '🚫' : '✅'))) { closeModal(); toast('Добавлено в Ежедневник'); }
     },
     'week-open': function () { weekModal(); },
+    'ach-more': function (el) { var b = el.getAttribute('data-b'); UI.achMore = UI.achMore || {}; UI.achMore[b] = (UI.achMore[b] || 12) + 12; render(); },
     'ach-br': function (el) { var b = el.getAttribute('data-b'); UI.achBr = UI.achBr || {}; UI.achBr[b] = !UI.achBr[b]; render(); if (UI.achBr[b]) { var sec = document.querySelector('.ach-br[data-b="' + b + '"]') || (document.querySelector('[data-action="ach-br"][data-b="' + b + '"]') || {}).parentNode; if (sec && sec.querySelectorAll && sec.animate) [].slice.call(sec.querySelectorAll('.ach-r')).slice(0, 18).forEach(function (t, i) { t.animate([{ opacity: 0, transform: 'translateY(14px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: i * 28, easing: EASE_OUT, fill: 'backwards' }); }); } },
     'hall-add': function () { hallModal(); },
     'rep-open': function (el) { var id = el.getAttribute('data-id'); UI.repOpen = UI.repOpen === id ? null : id; var li = el.closest('li'); if (li) { $$('.rep-li.open').forEach(function (x) { if (x !== li) x.classList.remove('open'); }); li.classList.toggle('open', UI.repOpen === id); } },
@@ -3010,7 +3235,7 @@
       confirmBox('Отметить победу над привычкой «' + h.name + '»? Счётчик остановится на ' + hallDays(h) + ' ' + plural(hallDays(h), ['день', 'дня', 'дней']) + '.', function () { h.days = hallDays(h); h.won = true; h.to = today(); h.at = Date.now(); save(); render(); toast('Победа записана на доску!', true); }, 'Победа');
     },
     'hall-ic': function (el) { UI.hall.icon = el.getAttribute('data-e'); $$('#modal .ic-b').forEach(function (b) { b.classList.toggle('on', b === el && UI.hall.icon === b.getAttribute('data-e')); }); },
-    'hall-ice': function (el) { var I = UI.hall.edit; I.icon = el.getAttribute('data-e'); $$('#modal .ic-b').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-e') === I.icon); }); },
+    'hall-ice': function (el) { var I = UI.hall.edit; I.icon = el.getAttribute('data-e'); I.photo = ''; weRefresh(); },
     'hall-tab': function (el) { UI.hall.tab = el.getAttribute('data-s'); $$('#modal .seg-b').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-s') === UI.hall.tab); }); hallPaint(); },
     'hall-pick': function (el) { var k = el.getAttribute('data-key'); if (UI.hall.sel[k]) delete UI.hall.sel[k]; else UI.hall.sel[k] = 1; hallPaint(); },
     'hall-open': function (el) { var id = el.getAttribute('data-id'); UI.hallOpen[id] = !UI.hallOpen[id]; render(); },
@@ -3031,12 +3256,18 @@
       S.tasks = S.tasks.filter(function (k) { return k.done || !S.hallClosed[normAct(k.text)]; });
       closeModal(); save(); render(); toast('Добавлено на доску почёта', true);
     },
-    'hall-edit': function (el) {
-      var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return;
-      UI.hall = UI.hall || {}; UI.hall.edit = { id: h.id, icon: h.icon || '' };
-      openModal('<h3>Изменить достижение</h3><div class="fld"><span>Иконка</span>' + icRow(h.icon || '', 'hall-ice') + '</div><div class="fld"><span>Название</span><input id="he-n" maxlength="80" value="' + esc(h.name) + '"></div><div class="fld"><span>Ради чего это было</span><textarea id="he-w" rows="3" maxlength="400">' + esc(h.why || '') + '</textarea></div><div class="did-ft"><button class="btn-soft" data-action="modal-close">Отмена</button><button class="btn-primary" data-action="he-save">Сохранить</button></div>');
-    },
-    'he-save': function () { var I = UI.hall.edit, h = byId(S.hall, I.id); if (!h) return; var n = ($('#he-n').value || '').trim(); if (!n) return; h.name = n; h.why = ($('#he-w').value || '').trim(); h.icon = I.icon; closeModal(); save(); render(); },
+    'hall-edit': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (h) hallEditModal(h); },
+    'hall-det': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (h) hallDetModal(h); },
+    'hall-menu': function (el, e) { if (e && e.stopPropagation) e.stopPropagation(); var h = byId(S.hall, el.getAttribute('data-id')); if (h) hallMenuModal(h); },
+    'hall-style': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (h) hallStyleModal(h); },
+    'hall-size': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; var o = ['s', 'm', 'l'], i = o.indexOf(h.size || 'm'); h.size = o[(i + 1) % 3]; save(); render(); hallMenuModal(h); },
+    'hall-prof': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; closeModal(); H['show-toggle']({ getAttribute: function () { return 'h:' + h.id; } }); },
+    'wl-frame': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; h.frame = el.getAttribute('data-f'); wlRefresh(h); },
+    'wl-mat': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; h.mat = el.getAttribute('data-m'); wlRefresh(h); },
+    'wl-size': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; h.size = el.getAttribute('data-z'); wlRefresh(h); },
+    'hall-photo': function () { $('#file-hall').click(); },
+    'hall-photo-del': function () { UI.hall.edit.photo = ''; weRefresh(); },
+    'he-save': function () { var I = UI.hall.edit, h = byId(S.hall, I.id); if (!h) return; var n = ($('#he-n').value || '').trim(); if (!n) return; h.name = n; h.why = ($('#he-w').value || '').trim(); h.icon = I.icon; h.photo = I.photo || ''; closeModal(); save(); render(); },
     'hall-del': function (el) {
       var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return;
       confirmBox('Убрать «' + h.name + '» с доски? Закрытые действия останутся закрытыми.', function () { S.hall = S.hall.filter(function (x) { return x.id !== h.id; }); save(); render(); }, 'Убрать');
@@ -3292,7 +3523,7 @@
     },
 
     /* КПД */
-    'kpd-range': function (el) { UI.kpdRange = +el.getAttribute('data-r'); UI.fresh = true; render(); },
+    'kpd-range': function (el) { UI.kpdRange = +el.getAttribute('data-r'); render(); chartIntro(); },
     'kpd-cat': function (el) {
       var k = el.getAttribute('data-k');
       UI.kpdCats[k] = !UI.kpdCats[k];
@@ -3432,7 +3663,7 @@
     'ch-save': function () {
       chRead(); var opts = UI.chm.opts.filter(function (o) { return o.text; });
       if (opts.length < 2) { toast('Заполни минимум два варианта'); return; }
-      S.choices = S.choices || []; S.choices.push({ id: uid(), opts: opts, date: today() });
+      S.choices = S.choices || []; var tpn = chTplOf(opts, true); tpn.pin = true; S.choices.push({ id: uid(), opts: opts, date: today(), rep: true, tpl: tpn.id });
       opts.forEach(function (o) { if (o.tid) { var tk = byId(S.tasks, o.tid); if (tk && !tk.done) histPush(tk, 'ch'); } });
       if ((S.settings.layout.hidden || []).indexOf('choice') >= 0) H['lay-show']({ getAttribute: function () { return 'choice'; } });
       closeModal(); save(); render();
@@ -3440,14 +3671,33 @@
     'ch-fold': function (el) { var id = el.getAttribute('data-id'); UI.chOpen = UI.chOpen || {}; UI.chOpen[id] = UI.chOpen[id] === false; render(); },
     'ch-pick': function (el) {
       var c = byId(S.choices || [], el.getAttribute('data-id')), i = +el.getAttribute('data-i'); if (!c || !c.opts[i] || c.picked) return;
-      (c.opts || []).forEach(function (x) { if (x.tid && x !== c.opts[i]) { var hh = (S.hist || []).filter(function (e) { return e.k.id === x.tid; })[0]; if (hh) hh.why = 'не выбрано'; } });
+      (c.opts || []).forEach(function (x, j) { if (x.tid) { var hh = (S.hist || []).filter(function (e) { return e.k.id === x.tid; })[0]; if (hh) hh.why = j === i ? 'chd' : 'nch'; } });
       var o = c.opts[i]; c.picked = today();
       var k = { id: uid(), text: o.text, icon: o.icon || '', done: false, date: today(), cat: Date.now(), ch: true, subs: (o.subs || []).map(function (x) { return { id: uid(), text: x, done: false }; }) };
-      S.tasks.push(k); UI.taskOpen[k.id] = true; save(); render();
+      k.chTpl = c.tpl; S.tasks.push(k); UI.taskOpen[k.id] = true; save(); render();
     },
-    'ch-del': function (el) { var id = el.getAttribute('data-id'); S.choices = (S.choices || []).filter(function (c) { return c.id !== id; }); save(); render(); },
+    'ch-rep': function (el) { var c = byId(S.choices || [], el.getAttribute('data-id')); if (!c) return; var tp = byId(S.chTpl || [], c.tpl) || chTplOf(c.opts, true); c.tpl = tp.id; tp.pin = !tp.pin; c.rep = tp.pin; save(); render(); toast(tp.pin ? 'Выбор закреплён: будет появляться каждый день' : 'Выбор откреплён. Он остался в «Выборах»', true); },
+    'ch-tpl': function (el) { chRead(); var t = byId(S.chTpl || [], el.getAttribute('data-id')); if (!t) return; UI.chm.opts = JSON.parse(JSON.stringify(t.opts)); UI.chm.act = 0; chModal(); },
+    'chh-open': function () { chhModal(); },
+    'chh-pin': function (el) {
+      var tp = byId(S.chTpl || [], el.getAttribute('data-id')); if (!tp) return; tp.pin = !tp.pin;
+      (S.choices || []).forEach(function (c) { if (c.tpl === tp.id) c.rep = tp.pin; });
+      if (tp.pin && !(S.choices || []).some(function (c) { return c.tpl === tp.id; })) S.choices.push(chWin(tp, today()));
+      save(); render(); chhModal(); toast(tp.pin ? 'Закреплено: выбор появляется каждый день' : 'Откреплено', true);
+    },
+    'chh-add': function (el) {
+      var tp = byId(S.chTpl || [], el.getAttribute('data-id')); if (!tp) return; S.choices = S.choices || [];
+      if (!S.choices.some(function (c) { return c.tpl === tp.id && !c.picked; })) S.choices.push(chWin(tp, today()));
+      if ((S.settings.layout.hidden || []).indexOf('choice') >= 0) H['lay-show']({ getAttribute: function () { return 'choice'; } });
+      save(); closeModal(); render(); toast('Выбор добавлен на сегодня', true);
+    },
+    'chh-del': function (el) {
+      var id = el.getAttribute('data-id'); S.chTpl = (S.chTpl || []).filter(function (x) { return x.id !== id; });
+      S.choices = (S.choices || []).filter(function (c) { return !(c.tpl === id && !c.picked); }); save(); render(); chhModal();
+    },
+    'ch-tpl-del': function (el) { S.chTpl = (S.chTpl || []).filter(function (x) { return x.id !== el.getAttribute('data-id'); }); save(); chRead(); chModal(); },
+    'ch-del': function (el) { var id = el.getAttribute('data-id'), c0 = byId(S.choices || [], id); if (c0) chTplOf(c0.opts, true); S.choices = (S.choices || []).filter(function (c) { return c.id !== id; }); save(); render(); toast('Выбор убран с сегодняшнего дня и сохранён в «Выборах»'); },
     'n3-zoom': function (el) { var z = Math.max(.7, Math.min(2.4, Math.round(((S.settings.n3z || 1) + +el.getAttribute('data-d') * .15) * 100) / 100)); S.settings.n3z = z; var c = $('.composer3'); if (c) c.style.setProperty('--n3z', z); var l = $('#n3z-v'); if (l) l.textContent = Math.round(z * 100) + '%'; save(); },
-    'hall-frame': function (el) { S.settings.hallFrame = el.getAttribute('data-f'); save(); render(); },
     'ord-open': function (el) { ordModal(el.getAttribute('data-o')); },
     'ord-mv': function (el) {
       var key = el.getAttribute('data-o'), D = ORD[key], arr = ordGet(key), i = +el.getAttribute('data-i'), j = i + +el.getAttribute('data-d');
@@ -3654,8 +3904,17 @@
     if (H[a]) {
       if (a === 'menu-toggle') e.stopPropagation();
       H[a](el, e);
+      if (window.__loBase !== undefined && /^(hab-filter|hall-tab|hl-tab|proj-filter|proj-tab|ta-int-tab|iq-tab|ch-emo-tab|iq-emo-tab|ta-emo-tab)$/.test(a)) catAnim(a);
     }
   });
+  /* смена категории: вкладки остаются на месте, содержимое под ними мягко выплывает по очереди (только opacity/transform) */
+  function catAnim(a) {
+    var v = $('#view'); if (!v || !v.animate) return;
+    var me = v.querySelector('[data-action="' + a + '"]'), top = me; while (top && top.parentNode !== v) top = top.parentNode;
+    var root = v; if (v.children.length === 1) { root = v.children[0]; top = me; while (top && top.parentNode !== root) top = top.parentNode; }
+    var kids = [].slice.call(root.children).filter(function (e) { return e !== top && e.offsetHeight > 0 && getComputedStyle(e).position !== 'fixed'; });
+    kids.slice(0, 6).forEach(function (el, i) { el.animate([{ opacity: 0, transform: 'translate3d(0,14px,0) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: i * 40, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }); });
+  }
   // клик по меню проекта: закрыть после выбора
   document.addEventListener('change', function (e) {
     if (e.target && e.target.id === 'hab-date') {
@@ -3673,6 +3932,11 @@
         if (fm.size > 2 * 1024 * 1024) toast('Файл больше 2 МБ');
         else resizeImage(fm, 256, function (url) { var id = uid(); S.models.push({ id: id, name: (fm.name || 'Моя').replace(/\.[^.]+$/, '').slice(0, 20), data: url }); S.settings.model = id; save(); modelModal(); render(); });
       }
+      e.target.value = '';
+    }
+    if (e.target && e.target.id === 'file-hall') {
+      var fh = e.target.files && e.target.files[0];
+      if (fh && S && UI.hall && UI.hall.edit) resizeImageMax(fh, 560, 560, .86, function (url) { UI.hall.edit.photo = url; weRefresh(); });
       e.target.value = '';
     }
     if (e.target && e.target.id === 'file-avatar') {
@@ -3961,12 +4225,20 @@
   }
   document.addEventListener('pointerup', layEnd); document.addEventListener('pointercancel', layEnd);
   // живое применение цветов и ползунков из «Внешнего вида»
+  /* Перекраска всего текста/цветов на каждое движение ползунка заставляла перерисовывать весь экран по 60-120 раз в секунду
+     и сохранять данные — отсюда зависание. Теперь живое применение не чаще ~14 раз в секунду, сохранение — после паузы. */
+  var lkT = 0, lkTm = 0, lkSv = 0;
+  function lookLive() {
+    var n = performance.now();
+    if (n - lkT >= 70) { lkT = n; applyLook(); } else { clearTimeout(lkTm); lkTm = setTimeout(function () { lkT = performance.now(); applyLook(); }, 70); }
+    clearTimeout(lkSv); lkSv = setTimeout(function () { applyLook(); save(); }, 350);
+  }
   document.addEventListener('input', function (e) {
     var t = e.target, k = t && t.getAttribute && t.getAttribute('data-look');
     if (!k || !S) return;
     S.settings.look[k] = t.type === 'range' ? +t.value : t.value;
     if (k === 'waveCol' && t.nextElementSibling) t.nextElementSibling.style.setProperty('--c', t.value);
-    applyLook(); save();
+    lookLive();
     if (t.type === 'range') { var rv = t.parentNode.querySelector('.rv'); if (rv) rv.textContent = t.value + '%'; }
     else { var row = t.closest('.sw-row'); if (row) $$('.sw.on', row).forEach(function (b) { b.classList.remove('on'); }); }
   });
@@ -4034,11 +4306,6 @@
   if (window.lifeOwlApi.isMaximized) window.lifeOwlApi.isMaximized().then(setMaxIcon).catch(function () { });
   cloudLoad(); cloudSetStatus('off');
   window.lifeOwlApi.lastUser().then(function (u) { if (u) $('#lg-user').value = u; $('#lg-' + (u ? 'pass' : 'user')).focus(); }).catch(function () { });
-  /* режим прокрутки: на время скролла отключаем дорогие эффекты */
-  (function () {
-    var t = 0;
-    document.addEventListener('scroll', function () { if (!t) document.body.classList.add('scr'); clearTimeout(t); t = setTimeout(function () { document.body.classList.remove('scr'); t = 0; }, 140); }, true);
-  })();
   /* свои «степперы» вместо стрелок у числовых полей */
   function enhanceNums() {
     $$('input[type=number]:not([data-ns])').forEach(function (i) {
