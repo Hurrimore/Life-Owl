@@ -7,6 +7,8 @@ if 'screenOrientation' not in s:
     s = s.replace('<activity', '<activity\n            android:screenOrientation="fullUser"', 1)
 if 'hardwareAccelerated' not in s:
     s = s.replace('<application', '<application\n        android:hardwareAccelerated="true"', 1)
+if 'READ_MEDIA_IMAGES' not in s:
+    s = s.replace('<application', '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <application', 1)
 open(man, 'w', encoding='utf-8').write(s)
 for st in glob.glob(os.path.join(A, 'res', 'values', 'styles.xml')):
     t = open(st, encoding='utf-8').read()
@@ -26,6 +28,8 @@ for mj in glob.glob(os.path.join(A, 'java', '**', 'MainActivity.java'), recursiv
     pkg = m.group(1) if m else 'com.lifeowl.app'
     code = '''package %s;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Display;
@@ -36,6 +40,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try {
+            String perm = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
+            if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{perm}, 7);
+        } catch (Throwable ignored) { }
         try {
             if (Build.VERSION.SDK_INT >= 23) {
                 Display d = getWindowManager().getDefaultDisplay();

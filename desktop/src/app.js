@@ -59,11 +59,13 @@
     bars: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    minus: '<path d="M5 12h14"/>',
     pencil: '<path d="M4 20l4-1 10-10-3-3L5 16zM14 6l3 3"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
     chevR: '<path d="M9 6l6 6-6 6"/>',
     chevL: '<path d="M15 6l-6 6 6 6"/>',
     chevD: '<path d="M6 9l6 6 6-6"/>',
+    chevU: '<path d="M6 15l6-6 6 6"/>',
     cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
     eyeOff: '<path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.1A9.8 9.8 0 0112 5c5 0 8.5 4 9.5 7a13 13 0 01-2.7 4M6.5 6.6A13 13 0 002.5 12c1 3 4.5 7 9.5 7a9.6 9.6 0 004-.9"/>',
     hist: '<path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8M3 3v5h5M12 7v5l3 2"/>',
@@ -186,9 +188,10 @@
     ['❤️', 'Символы', '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💯 ✅ ❌ ⭕ ❗ ❓ ⚠️ ♻️ 🔔 🔕 🚀 🏁 🚩 🎖️ 🥇 🥈 🥉 👑 💎 🔮 🪄 ☀️ 🌙 ♾️ ➕ ➖']
   ];
   EMO_CATS.forEach(function (c) { c[2] = c[2].split(' ').filter(Boolean); });
+  var STK_SVG = '<svg class="stk" viewBox="0 0 32 32"><defs><linearGradient id="stkg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#ff9a3c"/></linearGradient></defs><circle cx="16" cy="16" r="13" fill="url(#stkg)" stroke="#fff" stroke-width="2"/><circle cx="11.5" cy="13" r="1.8" fill="#4a2a00"/><circle cx="20.5" cy="13" r="1.8" fill="#4a2a00"/><path d="M10 19c1.6 3.2 10.4 3.2 12 0" fill="none" stroke="#4a2a00" stroke-width="2" stroke-linecap="round"/><path d="M26 3l1 2.4 2.4 1-2.4 1L26 10l-1-2.6-2.4-1 2.4-1z" fill="#fff"/></svg>';
   function emojiPicker(cur, T) {
     var ci = T.emoTab || 0, tabs = EMO_CATS.map(function (c, i) { return '<button type="button" class="emo-tab ' + (i === ci ? 'on' : '') + '" data-action="ta-emo-tab" data-i="' + i + '" title="' + c[1] + '">' + c[0] + '</button>'; }).join('');
-    return '<div class="emo-box"><button type="button" class="emo-cur ' + (T.emoOpen ? 'on' : '') + '" data-action="ta-emo-toggle"><b>' + (cur || '☺') + '</b><span>Смайлики</span><i>' + (T.emoOpen ? '▴' : '▾') + '</i></button>' +
+    return '<div class="emo-box"><button type="button" class="emo-cur ' + (T.emoOpen ? 'on' : '') + '" data-action="ta-emo-toggle"><b>' + (cur || STK_SVG) + '</b><span>Смайлики</span><i>' + (T.emoOpen ? '▴' : '▾') + '</i></button>' +
       (cur ? '<button type="button" class="btn-soft sm" data-action="ta-icon" data-emo="' + cur + '">Убрать</button>' : '') +
       (T.emoOpen ? '<div class="emo-panel"><div class="emo-tabs">' + tabs + '</div><div class="emo-name">' + EMO_CATS[ci][1] + '</div><div class="emo-grid">' + EMO_CATS[ci][2].map(function (e) { return '<button type="button" class="ico-pick ' + (cur === e ? 'on' : '') + '" data-action="ta-icon" data-emo="' + e + '">' + e + '</button>'; }).join('') + '</div></div>' : '') + '</div>';
   }
@@ -539,6 +542,8 @@
       if (c.picked) return c.picked >= t;
       return pin || !c.date || c.date >= t;
     });
+    S.choices = S.choices.filter(function (c) { return c.picked || !S.choices.some(function (o) { return o !== c && o.tpl === c.tpl && o.picked && o.picked >= t; }); });
+    var seenW = {}; S.choices = S.choices.filter(function (c) { if (c.picked) return true; if (seenW[c.tpl]) return false; seenW[c.tpl] = 1; return true; });
     S.chTpl.forEach(function (tp) { if (tp.pin && !S.choices.some(function (c) { return c.tpl === tp.id; })) S.choices.push(chWin(tp, t)); });
     S.choices.forEach(function (c) { var tp = byId(S.chTpl, c.tpl); c.rep = !!(tp && tp.pin); });
   }
@@ -731,10 +736,28 @@
   var modalCfg = null;
   function openModal(html, wide) {
     var m = $('#modal'), was = m.classList.contains('open') ? m.querySelector('.modal-card') : null, keepTop = was ? was.scrollTop : 0, cls = was && was.className.indexOf('sty-card') >= 0 ? was.className : null;
+    var oldSig = null;
+    if (was && !cls) { oldSig = {}; (function walk(n, d) { [].forEach.call(n.children, function (c) { oldSig[c.outerHTML] = 1; if (d < 4) walk(c, d + 1); }); })(was, 0); }
     m.innerHTML = '<div class="modal-bg" data-action="modal-close"></div><div class="modal-card glass ' + (wide ? 'wide' : '') + '">' + html + '</div>';
     if (!was) void m.offsetWidth;
     m.classList.add('open'); document.body.classList.add('mo');
-    if (was) { var nc = m.querySelector('.modal-card'); if (nc) { nc.style.transition = 'none'; nc.scrollTop = keepTop; } }
+    if (was) { var nc = m.querySelector('.modal-card'); if (nc) { nc.style.transition = 'none'; nc.scrollTop = keepTop; if (oldSig) modalDiffAnim(nc, oldSig); } }
+  }
+  /* при перерисовке окна «оживляем» только то, что изменилось: выбранная кнопка, раскрывшийся блок, новая строка */
+  function modalDiffAnim(card, oldSig) {
+    if (!card.animate || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    var n = 0, EZ = 'cubic-bezier(.22,1,.36,1)';
+    (function walk(el, d) {
+      [].forEach.call(el.children, function (c) {
+        if (n >= 12 || oldSig[c.outerHTML]) return;
+        var big = c.classList.contains('tm-body') || c.classList.contains('pic-grid') || c.classList.contains('emo-panel') || c.classList.contains('tm-clock');
+        if (!big && d < 4 && c.children.length && c.tagName !== 'BUTTON' && c.tagName !== 'INPUT' && c.tagName !== 'TEXTAREA') { walk(c, d + 1); return; }
+        n++; var pop = c.tagName === 'BUTTON' || c.classList.contains('tm-card'), dl = n * 45;
+        if (big) c.animate([{ opacity: 0, clipPath: 'inset(0 0 100% 0)', transform: 'translate3d(0,-10px,0)' }, { opacity: 1, clipPath: 'inset(0 0 0 0)', transform: 'none' }], { duration: 560, delay: dl, easing: EZ, fill: 'backwards' });
+        else if (pop) c.animate([{ transform: 'scale(.92)' }, { transform: 'scale(1.035)', offset: .55 }, { transform: 'scale(1)' }], { duration: 480, delay: dl, easing: EZ });
+        else c.animate([{ opacity: 0, transform: 'translate3d(0,12px,0)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: dl, easing: EZ, fill: 'backwards' });
+      });
+    })(card, 0);
   }
   function closeModal() {
     var m = $('#modal');
@@ -770,11 +793,23 @@
     var vals = Object.assign({}, cfg.values || {});
     var h = '<h3>' + esc(cfg.title) + '</h3><form id="mform" autocomplete="off">';
     cfg.fields.forEach(function (f) {
+      var hasAv = cfg.fields.some(function (x) { return x.type === 'avatar'; }), hasIc = cfg.fields.some(function (x) { return x.type === 'icon'; });
+      if (f.type === 'avatar' && hasIc) return;
+      if (f.type === 'icon' || f.type === 'avatar') {
+        var icF = cfg.fields.filter(function (x) { return x.type === 'icon'; })[0], avK = hasAv ? cfg.fields.filter(function (x) { return x.type === 'avatar'; })[0].key : null;
+        h += '<div class="fld pic"><span>Картинка</span><div class="pic-row"><div class="pic-prev" id="av-prev">' + (avK && vals[avK] ? '<img src="' + vals[avK] + '" alt="">' : '<b>' + (icF && vals[icF.key] ? vals[icF.key] : '🖼️') + '</b>') + '</div><div class="pic-btns">' +
+          (avK ? '<button type="button" class="btn-primary sm" id="av-btn">' + ic('image') + ' Фото из галереи</button>' : '') +
+          (icF ? '<button type="button" class="btn-soft sm" id="pic-emo">Смайлик ▾</button>' : '') +
+          '<button type="button" class="btn-soft sm" id="av-clear">Убрать</button></div></div>' +
+          (avK ? '<input type="file" id="av-file" accept="image/*" class="hidden">' : '') +
+          (icF ? '<div class="pic-grid" id="pic-grid"><div class="icon-grid" data-icons="' + icF.key + '">' + ICONS.map(function (e) { return '<button type="button" class="ico-pick ' + (vals[icF.key] === e ? 'on' : '') + '" data-emo="' + e + '">' + e + '</button>'; }).join('') + '</div></div>' : '') + '</div>';
+        return;
+      }
       h += '<div class="fld"><span>' + esc(f.label) + '</span>';
       if (f.type === 'text') {
         h += '<input name="' + f.key + '" maxlength="' + (f.max || 120) + '" value="' + esc(vals[f.key] || '') + '">';
       } else if (f.type === 'textarea') {
-        h += '<textarea name="' + f.key + '" rows="3" maxlength="' + (f.max || 400) + '">' + esc(vals[f.key] || '') + '</textarea>';
+        h += '<textarea name="' + f.key + '" rows="' + (f.rows || 3) + '" maxlength="' + (f.max || 400) + '">' + esc(vals[f.key] || '') + '</textarea>';
       } else if (f.type === 'select') {
         h += '<div class="seg" data-seg="' + f.key + '">' + f.options.map(function (o) {
           return '<button type="button" class="seg-b ' + (vals[f.key] === o[0] ? 'on' : '') + '" data-val="' + o[0] + '">' + esc(o[1]) + '</button>';
@@ -795,13 +830,19 @@
       '<button type="submit" class="btn-primary">' + esc(cfg.submit || 'Сохранить') + '</button></div></form>';
     openModal(h);
     var form = $('#mform');
+    var avF = cfg.fields.filter(function (f) { return f.type === 'avatar'; })[0], icF2 = cfg.fields.filter(function (f) { return f.type === 'icon'; })[0];
+    function picPrev() { var pv = $('#av-prev'); if (!pv) return; pv.innerHTML = (avF && vals[avF.key]) ? '<img src="' + vals[avF.key] + '" alt="">' : '<b>' + ((icF2 && vals[icF2.key]) || '🖼️') + '</b>'; pv.animate && pv.animate([{ transform: 'scale(.9)' }, { transform: 'scale(1.06)', offset: .6 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' }); }
     $$('[data-icons] .ico-pick', form).forEach(function (b) {
       b.addEventListener('click', function () {
         var key = b.parentNode.getAttribute('data-icons');
         var was = b.classList.contains('on'); vals[key] = was ? '' : b.getAttribute('data-emo');
+        if (avF && !was) vals[avF.key] = '';
         $$('.ico-pick', b.parentNode).forEach(function (x) { x.classList.toggle('on', !was && x === b); });
+        picPrev();
       });
     });
+    var pe = $('#pic-emo'); if (pe) pe.addEventListener('click', function () { var g = $('#pic-grid'); g.classList.toggle('open'); pe.textContent = g.classList.contains('open') ? 'Смайлик ▴' : 'Смайлик ▾'; });
+    var pc = $('#av-clear'); if (pc) pc.addEventListener('click', function () { if (avF) vals[avF.key] = ''; if (icF2) { vals[icF2.key] = ''; $$('.ico-pick', form).forEach(function (x) { x.classList.remove('on'); }); } picPrev(); });
     $$('[data-seg] .seg-b', form).forEach(function (b) {
       b.addEventListener('click', function () {
         var key = b.parentNode.getAttribute('data-seg');
@@ -809,17 +850,12 @@
         $$('.seg-b', b.parentNode).forEach(function (x) { x.classList.toggle('on', x === b); });
       });
     });
-    var avF = cfg.fields.filter(function (f) { return f.type === 'avatar'; })[0];
     if (avF) {
       $('#av-btn').addEventListener('click', function () { $('#av-file').click(); });
-      $('#av-clear').addEventListener('click', function () { vals[avF.key] = ''; $('#av-prev').innerHTML = '<em>нет</em>'; });
       $('#av-file').addEventListener('change', function (e) {
         var f = e.target.files && e.target.files[0];
         if (!f) return;
-        resizeImage(f, 160, function (url) {
-          vals[avF.key] = url;
-          $('#av-prev').innerHTML = '<img src="' + url + '" alt="">';
-        });
+        resizeImage(f, 320, function (url) { vals[avF.key] = url; picPrev(); });
       });
     }
     form.addEventListener('submit', function (e) {
@@ -988,7 +1024,7 @@
       ['🌿', 'Ветка проекта', 'В центре название проекта, от него растут ветки-действия и их поддействия любой глубины. Тяни узел — он вращается вокруг родителя и меняет длину. Тяни пустое место или жми ↺ ↻ — вращается вся ветка. Колесо мыши — масштаб. Выбери узел и меняй форму, цвет, название, добавляй ветки. «Добавить из списка» берёт действия из Ежедневника.'],
       ['🌱', 'Привычки', 'Полезные отмечаются галочкой, когда сделал. Вредные помечены жёлтым предупреждением — их отмечаешь, когда удержался.'],
       ['📈', 'КПД и формула дня', 'Три категории (Ежедневник, Проекты, Привычки) — три очка на день, в сумме 100%. Каждая категория даёт долю очка, пока ты не наберёшь её лимит. Лимиты настраиваются кнопкой «Настроить нагрузку» (1–40). Периоды 7 / 30 / 90 / год — средний результат за выбранное время, поэтому короткие периоды выше.'],
-      ['🗺', 'Карта ветки проекта', 'Зажми пустое место поля (левой или правой кнопкой) и тяни — карта едет, как на телефоне. Shift + тяни — вращать всё. Два пальца — масштаб и поворот. Колесо — масштаб. Кнопка ⌖ возвращает в центр. Узел можно тянуть, чтобы качать ветку вокруг родителя.'],
+      ['🗺', 'Карта ветки проекта', 'Зажми пустое место поля (левой или правой кнопкой) и тяни — карта едет, как на телефоне. Shift + тяни — вращать всё. Два пальца — масштаб и поворот. Колесо — масштаб. Кнопка ⌖ возвращает в центр. Правая кнопка мыши или долгое нажатие по узлу или пустому месту открывает меню: создать действие или подействие, изменить, цвет, дублировать, удалить. Узел можно тянуть, чтобы качать ветку вокруг родителя.'],
       ['📝', 'Свернуть заметку', 'Длинные заметки и рисунки сворачиваются кнопкой ▴ в заголовке карточки; «Свернуть все / Развернуть все» — над лентой.'],
       ['🎛', 'Редактирование Ежедневника', 'Кнопка «Редактировать» (справа внизу, или удерживай палец/мышь на пустом месте блока): тяни блок целиком, меняй размер за круглые точки в углах, серая кнопка «−» убирает блок, убранные возвращаются в верхней панели. «＋ Действие» внизу всегда под рукой. «Модельки» — накладывай сколько угодно декораций, двигай, вращай, масштабируй. Своя моделька: PNG, WebP или SVG с прозрачным фоном, квадрат (лучше 512×512, минимум 128×128, до 2 МБ), объект по центру. Модельки меняются только в Ежедневнике.'],
       ['🎨', 'Стили', 'Кнопка «Стили» в настройках открывает окно с разделами: Текст, Огонёк, Настройки графики (3D/2D, размытие, размер, язык), Приветствие, Фон (пресеты, картинка, анимация, цвет волн). Режим 2D и выключенное размытие — самое лёгкое для слабых ПК.'],
@@ -1085,6 +1121,16 @@
       col('Привычки', habs.map(function (h) { return { icon: h.icon, text: h.name }; })) +
       col('Проекты', acts) +
       col('Мотивации', mots.map(function (m) { return { text: m.text }; })) + '</div></section>';
+  }
+  function habPicker(soft) {
+    var t = today(), sel = UI.habDate || t, lo = habMin();
+    var h = '<h3>Выбери день</h3>' + calHtml(UI.hpY, UI.hpM, function (d) {
+      var c = [], n = 0, tot = 0; S.habits.forEach(function (x) { if (!x.created || x.created <= d) { tot++; if (x.log && x.log[d]) n++; } });
+      if (n) c.push(n >= tot ? 'heat3' : n * 2 >= tot ? 'heat2' : 'heat1');
+      if (d === t) c.push('today'); if (d === sel) c.push('sel');
+      return { cls: c.join(' '), attr: 'data-action="hab-set" data-date="' + d + '"' + (d > t || d < lo ? ' disabled' : '') };
+    }, 'hcal') + '<div class="modal-actions"><button class="btn-soft" data-action="hab-set" data-date="' + t + '">Сегодня</button><button class="btn-soft" data-action="modal-close">Закрыть</button></div>';
+    openModal(h);
   }
   function dayPicker() {
     var t = today(), sel = UI.todayDate || t;
@@ -1285,7 +1331,7 @@
       if (it.k === 'hab') {
         var h = byId(S.habits, it.hid); if (!h) return '';
         var st = habSt(h, k.date), bad = h.type === 'bad';
-        return '<div class="sub int-h-row int-hab st-' + (st || 'none') + (st ? ' marked' : '') + (st === 'ok' ? ' done' : '') + '">' + (st ? '<i class="int-ck ' + st + '" title="Отмечено">✓</i>' : '') + '<span class="int-dot hb-' + (bad ? 'bad' : 'good') + '">' + (bad ? WARN_SVG : ic('tick')) + '</span><span class="txt"><b>' + esc(h.name) + '</b><em class="t-link">' + (bad ? 'вредная привычка' : 'полезная привычка') + '</em></span>' + habBtns(h, k.date, arch) + '</div>';
+        return '<div class="sub int-h-row int-hab st-' + (st || 'none') + (st ? ' marked' : '') + (st === 'ok' ? ' done' : '') + '">' + (st ? '<i class="int-ck ' + st + '" title="Отмечено">✓</i>' : '') + '<span class="int-dot hb-' + (bad ? 'bad' : 'good') + '">' + (bad ? WARN_SVG : ic('tick')) + '</span><span class="txt"><b>' + esc(h.name) + '</b><em class="t-link">' + (bad ? 'вредная привычка' : 'полезная привычка') + '</em></span>' + habBtns(h, k.date, arch) + (arch ? '' : '<button class="ico-btn sm sub-ed" data-action="hab-edit" data-id="' + h.id + '" title="Редактировать привычку">' + ic('pencil') + '</button>') + '</div>';
       }
       var p = byId(S.projects, it.pid); if (!p) return '';
       var nodes = intNodes(k, p), dn = nodes.filter(function (x) { return x.n.done; }).length, okc = dn >= INT_MIN;
@@ -1675,8 +1721,33 @@
     if (h.icon) return '<span class="wl-emo">' + esc(h.icon) + '</span>';
     return '<svg viewBox="0 0 24 24" class="wl-med">' + SVG.medal + '</svg>';
   }
+  var WL_AW = [['avatar', 'Аватарка'], ['cup', 'Кубок'], ['medal', 'Медаль'], ['star', 'Звезда'], ['shield', 'Щит'], ['crown', 'Корона'], ['laurel', 'Венок'], ['frame', 'Рамка']];
+  var WL_MT = [['gold', 'Золото', '#ffe27a', '#f2b232', '#a86a08'], ['silver', 'Серебро', '#f4f6ff', '#b9c0d8', '#6d7595'], ['bronze', 'Бронза', '#f3b58a', '#c8773d', '#7a3f16'], ['emerald', 'Изумруд', '#9ff0c8', '#2fbf85', '#0e6b4a'], ['ruby', 'Рубин', '#ff9aa8', '#e03a56', '#7d1128'], ['sapphire', 'Сапфир', '#a9d4ff', '#4a86f0', '#1a3a93']];
+  /* [cx, cy, r] окна для фото/иконки в системе координат 100×120 */
+  var WL_ART = { cup: [50, 36, 16], medal: [50, 78, 24], star: [50, 62, 19], shield: [50, 52, 21], crown: [50, 70, 13], laurel: [50, 60, 24] };
+  function wlAward(h) { return h.award || 'avatar'; }
+  var WL_BG = [['', 'Без значка'], ['cup', 'Кубок'], ['medal', 'Медаль'], ['star', 'Звезда'], ['crown', 'Корона'], ['shield', 'Щит']];
+  function wlMetal(h) { return h.metal || (h.kind === 'hab' && !h.won ? 'silver' : 'gold'); }
+  function wlShape(a) {
+    var F = 'style="fill:var(--m2);stroke:var(--m3)" stroke-width="2.4" stroke-linejoin="round"', L = '<path d="M0 0" />', hi = 'fill="#fff" opacity=".28"';
+    if (a === 'cup') return '<path d="M20 16H8c0 18 7 27 20 31M80 16h12c0 18-7 27-20 31" fill="none" style="stroke:var(--m2)" stroke-width="6" stroke-linecap="round"/><path d="M20 10h60v22c0 22-13 34-30 36-17-2-30-14-30-36z" ' + F + '/><path d="M26 14h10v20c0 14 4 22 9 28-12-4-19-14-19-30z" ' + hi + '/><rect x="44" y="66" width="12" height="18" ' + F + '/><path d="M28 104c0-9 6-16 16-16h12c10 0 16 7 16 16z" ' + F + '/><rect x="22" y="104" width="56" height="10" rx="3" style="fill:var(--m3)"/>';
+    if (a === 'medal') return '<path d="M30 0h15l15 42H44z" style="fill:#d8435a;stroke:#7d1128" stroke-width="2"/><path d="M70 0H55L40 42h16z" style="fill:#3f6fe0;stroke:#1a3a93" stroke-width="2"/><circle cx="50" cy="78" r="34" ' + F + '/><circle cx="50" cy="78" r="28" fill="none" style="stroke:var(--m1)" stroke-width="2"/><path d="M30 62a28 28 0 0 1 22-14" fill="none" stroke="#fff" opacity=".45" stroke-width="4" stroke-linecap="round"/>';
+    if (a === 'star') return '<path d="M50 4l14 34 37 3-28 24 9 36-32-20-32 20 9-36L-1 41l37-3z" transform="translate(0 2)" ' + F + '/><path d="M50 12l9 24-14 4z" ' + hi + '/>';
+    if (a === 'shield') return '<path d="M50 4l42 14v36c0 30-19 48-42 58C27 102 8 84 8 54V18z" ' + F + '/><path d="M50 12l34 11v31c0 24-15 40-34 48" fill="none" style="stroke:var(--m1)" stroke-width="2"/><path d="M16 22l30-10v90C28 92 16 76 16 54z" ' + hi + '/>';
+    if (a === 'crown') return '<path d="M8 96l7-56 24 26 11-40 11 40 24-26 7 56z" ' + F + '/><rect x="8" y="96" width="84" height="12" rx="3" ' + F + '/><circle cx="15" cy="38" r="5" style="fill:var(--m1)"/><circle cx="50" cy="22" r="5" style="fill:var(--m1)"/><circle cx="85" cy="38" r="5" style="fill:var(--m1)"/>';
+    var lv = ''; for (var i = 0; i < 9; i++) { var an = (200 + i * 17) * Math.PI / 180, x = 50 + Math.cos(an) * 40, y = 62 - Math.sin(an) * 40, rot = (200 + i * 17) - 90; lv += '<ellipse cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" rx="9" ry="4.4" transform="rotate(' + (-rot) + ' ' + x.toFixed(1) + ' ' + y.toFixed(1) + ')" ' + F + '/><ellipse cx="' + (100 - x).toFixed(1) + '" cy="' + y.toFixed(1) + '" rx="9" ry="4.4" transform="rotate(' + rot + ' ' + (100 - x).toFixed(1) + ' ' + y.toFixed(1) + ')" ' + F + '/>'; }
+    return lv + '<circle cx="50" cy="60" r="29" style="fill:var(--m1);stroke:var(--m3)" stroke-width="2"/>';
+  }
   function wlPiece(h, big) {
-    return '<div class="wl-frame f-' + wlFrame(h) + '"><div class="wl-mat" style="--mat:' + wlMat(h) + '">' + wlArt(h) + '</div></div>';
+    var aw = wlAward(h);
+    var mt0 = WL_MT.filter(function (x) { return x[0] === wlMetal(h); })[0] || WL_MT[0], vars = '--m1:' + mt0[2] + ';--m2:' + mt0[3] + ';--m3:' + mt0[4];
+    if (aw === 'avatar') {
+      var bg = h.badge || '', side = h.side === 'l' ? ' l' : '';
+      return '<div class="wl-av" style="' + vars + '"><div class="wl-avc">' + wlArt(h) + '</div>' + (bg ? '<svg class="wl-bdg' + side + '" viewBox="0 0 100 120" style="' + vars + '">' + wlShape(bg) + '</svg>' : '') + '</div>';
+    }
+    if (aw === 'frame') return '<div class="wl-frame f-' + wlFrame(h) + '"><div class="wl-mat" style="--mat:' + wlMat(h) + '">' + wlArt(h) + '</div></div>';
+    var mt = WL_MT.filter(function (x) { return x[0] === wlMetal(h); })[0] || WL_MT[0], ar = WL_ART[aw] || WL_ART.cup;
+    return '<div class="wl-tr aw-' + aw + '" style="--m1:' + mt[2] + ';--m2:' + mt[3] + ';--m3:' + mt[4] + '"><svg viewBox="0 0 100 120" class="wl-tsvg">' + wlShape(aw) + '</svg><div class="wl-ico" style="left:' + ar[0] + '%;top:' + (ar[1] / 120 * 100).toFixed(1) + '%;width:' + ar[2] * 2 + '%;font-size:' + (ar[2] * 1.15).toFixed(1) + 'cqw">' + wlArt(h) + '</div></div>';
   }
   function viewHall() {
     UI.hallOpen = UI.hallOpen || {};
@@ -1687,16 +1758,15 @@
       var days = hallDays(h), hb = h.kind === 'hab' ? byId(S.habits, h.hid) : null, bad = hb && hb.type === 'bad';
       var tag = h.kind === 'hab' ? '<em class="wl-tag ' + (h.won ? 'won' : bad ? 'rem' : 'run') + '">' + (h.won ? 'Победа' : bad ? 'Ремиссия' : 'Закрепляю') + '</em>' : '';
       return '<article class="wl-i sz-' + (h.size || 'm') + '" style="--d:' + Math.min(i, 8) * 70 + 'ms;--sw:' + (i % 2 ? 1 : -1) + '">' +
-        '<svg class="wl-str" viewBox="0 0 100 26" preserveAspectRatio="none"><path d="M6 26L50 3 94 26"/><circle cx="50" cy="3" r="3.4"/></svg>' +
         '<div class="wl-sw" data-action="hall-det" data-id="' + h.id + '">' + wlPiece(h) +
         '<button type="button" class="wl-dots" data-action="hall-menu" data-id="' + h.id + '" title="Ещё">' + ic('dots') + '</button>' +
         (h.won ? '<i class="wl-star">★</i>' : '') + '</div>' +
-        '<div class="wl-plate" data-action="hall-det" data-id="' + h.id + '"><b>' + esc(h.name) + '</b><span><strong>' + days + '</strong> ' + plural(days, ['день', 'дня', 'дней']) + '</span>' + tag + '</div></article>';
+        '<div class="wl-plate" data-action="hall-det" data-id="' + h.id + '"><b>' + esc(h.name) + '</b><span><strong>' + days + '</strong> ' + plural(days, ['день', 'дня', 'дней']) + '</span>' + tag + '</div><i class="wl-bd"></i></article>';
     }).join('');
     return '<div class="page-head"><span class="page-ico">' + ic('medal') + '</span><div><h1 class="title">Доска почёта</h1></div><div class="hall-hb"><button class="ico-btn ord-b" data-action="ord-open" data-o="hall" title="Порядок">⇅</button><button class="btn-primary" data-action="hall-add">Добавить личное достижение</button></div></div>' +
-      '<section class="wl-wall"><div class="wl-crown"></div><div class="wl-stat"><div><b>' + list.length + '</b><small>на доске</small></div><div><b>' + total + '</b><small>дней дисциплины</small></div></div>' +
+      '<section class="wl-wall wl-case"><div class="wl-stat"><div><b>' + list.length + '</b><small>на доске</small></div><div><b>' + total + '</b><small>дней дисциплины</small></div></div>' +
       (items ? '<div class="wl-grid">' + items + '</div>' : '<div class="wl-empty"><svg class="wl-str" viewBox="0 0 100 26" preserveAspectRatio="none"><path d="M6 26L50 3 94 26"/><circle cx="50" cy="3" r="3.4"/></svg><div class="wl-frame f-wood"><div class="wl-mat" style="--mat:#14224a"><svg viewBox="0 0 24 24" class="wl-med">' + SVG.medal + '</svg></div></div><b>Стена пока пуста</b><button class="btn-primary" data-action="hall-add">Повесить первое достижение</button></div>') +
-      '<div class="wl-ledge"></div></section>';
+      '</section>';
   }
   function hallDetModal(h) {
     var days = hallDays(h), hb = h.kind === 'hab' ? byId(S.habits, h.hid) : null, bad = hb && hb.type === 'bad', stage = '', foot = '';
@@ -1715,18 +1785,30 @@
     var inP = (S.profile.show || []).indexOf('h:' + h.id) >= 0;
     var R = function (a, i, t, cls) { return '<button class="wm-r' + (cls ? ' ' + cls : '') + '" data-action="' + a + '" data-id="' + h.id + '"><span>' + i + '</span><b>' + t + '</b></button>'; };
     openModal('<div class="wm"><div class="wm-head"><div class="wm-mini">' + wlPiece(h) + '</div><div><b>' + esc(h.name) + '</b><small>' + hallDays(h) + ' ' + plural(hallDays(h), ['день', 'дня', 'дней']) + '</small></div></div>' +
-      R('hall-edit', ic('pencil'), 'Название, описание, фото') + R('hall-style', '🎨', 'Рамка и фон') + R('hall-size', '↔', 'Размер: ' + WL_SZ.filter(function (x) { return x[0] === (h.size || 'm'); })[0][1]) +
+      R('hall-edit', ic('pencil'), 'Название, описание, фото') + R('hall-style', '🏆', 'Вид награды') + R('hall-size', '↔', 'Размер: ' + WL_SZ.filter(function (x) { return x[0] === (h.size || 'm'); })[0][1]) +
       R('hall-prof', ic('pin'), inP ? 'Убрать из профиля' : 'Показать в профиле') + R('hall-del', ic('trash'), 'Убрать с доски', 'danger') + '</div>');
   }
   function hallStyleModal(h) {
-    openModal('<div class="ws"><h3>Рамка и фон</h3><div class="ws-prev" id="ws-prev">' + wlPiece(h) + '</div>' +
-      '<div class="ws-l">Рамка</div><div class="ws-fr">' + WL_FR.map(function (f) { return '<button type="button" class="ws-f' + (wlFrame(h) === f[0] ? ' on' : '') + '" data-action="wl-frame" data-id="' + h.id + '" data-f="' + f[0] + '"><i class="wl-frame f-' + f[0] + '"><b></b></i><span>' + f[1] + '</span></button>'; }).join('') + '</div>' +
-      '<div class="ws-l">Фон</div><div class="ws-mt">' + WL_MAT.map(function (m) { return '<button type="button" class="ws-m' + (wlMat(h) === m[0] ? ' on' : '') + '" style="background:' + m[0] + '" title="' + m[1] + '" data-action="wl-mat" data-id="' + h.id + '" data-m="' + m[0] + '"></button>'; }).join('') + '</div>' +
+    var aw = wlAward(h);
+    openModal('<div class="ws"><h3>Вид награды</h3><div class="ws-prev" id="ws-prev">' + wlPiece(h) + '</div>' +
+      '<div class="ws-l">Награда</div><div class="ws-aw">' + WL_AW.map(function (f) { return '<button type="button" class="ws-a' + (aw === f[0] ? ' on' : '') + '" data-action="wl-aw" data-id="' + h.id + '" data-a="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>' +
+      '<div id="ws-opt">' + wsOpt(h) + '</div>' +
       '<div class="ws-l">Размер</div><div class="ws-sz">' + WL_SZ.map(function (z) { return '<button type="button" class="ws-s' + ((h.size || 'm') === z[0] ? ' on' : '') + '" data-action="wl-size" data-id="' + h.id + '" data-z="' + z[0] + '">' + z[1] + '</button>'; }).join('') + '</div>' +
       '<div class="modal-actions"><button class="btn-primary" data-action="modal-close">Готово</button></div></div>');
   }
+  function wsOpt(h) {
+    if (wlAward(h) === 'avatar') return '<div class="ws-l">Рамка-кольцо</div><div class="ws-mt">' + WL_MT.map(function (m) { return '<button type="button" class="ws-m' + (wlMetal(h) === m[0] ? ' on' : '') + '" style="background:linear-gradient(135deg,' + m[2] + ',' + m[3] + ' 55%,' + m[4] + ')" title="' + m[1] + '" data-action="wl-mt" data-id="' + h.id + '" data-m="' + m[0] + '"></button>'; }).join('') + '</div>' +
+      '<div class="ws-l">Значок рядом</div><div class="ws-aw">' + WL_BG.map(function (b) { return '<button type="button" class="ws-a' + ((h.badge || '') === b[0] ? ' on' : '') + '" data-action="wl-badge" data-id="' + h.id + '" data-b="' + b[0] + '">' + b[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="ws-l">Сторона значка</div><div class="ws-aw"><button type="button" class="ws-a' + (h.side === 'l' ? ' on' : '') + '" data-action="wl-side" data-id="' + h.id + '" data-s="l">Слева</button><button type="button" class="ws-a' + (h.side !== 'l' ? ' on' : '') + '" data-action="wl-side" data-id="' + h.id + '" data-s="r">Справа</button></div>';
+    if (wlAward(h) !== 'frame') return '<div class="ws-l">Материал</div><div class="ws-mt">' + WL_MT.map(function (m) { return '<button type="button" class="ws-m' + (wlMetal(h) === m[0] ? ' on' : '') + '" style="background:linear-gradient(135deg,' + m[2] + ',' + m[3] + ' 55%,' + m[4] + ')" title="' + m[1] + '" data-action="wl-mt" data-id="' + h.id + '" data-m="' + m[0] + '"></button>'; }).join('') + '</div>';
+    return '<div class="ws-l">Рамка</div><div class="ws-fr">' + WL_FR.map(function (f) { return '<button type="button" class="ws-f' + (wlFrame(h) === f[0] ? ' on' : '') + '" data-action="wl-frame" data-id="' + h.id + '" data-f="' + f[0] + '"><i class="wl-frame f-' + f[0] + '"><b></b></i><span>' + f[1] + '</span></button>'; }).join('') + '</div>' +
+      '<div class="ws-l">Фон</div><div class="ws-mt">' + WL_MAT.map(function (m) { return '<button type="button" class="ws-m' + (wlMat(h) === m[0] ? ' on' : '') + '" style="background:' + m[0] + '" title="' + m[1] + '" data-action="wl-mat" data-id="' + h.id + '" data-m="' + m[0] + '"></button>'; }).join('') + '</div>';
+  }
   function wlRefresh(h) {
     var pv = $('#ws-prev'); if (pv) pv.innerHTML = wlPiece(h);
+    var wo = $('#ws-opt'); if (wo && wo.__a !== wlAward(h)) { wo.innerHTML = wsOpt(h); wo.__a = wlAward(h); }
+    $$('#modal .ws-a').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-a') === wlAward(h)); });
+    $$('#modal .ws-m[data-m]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-m') === wlMetal(h) || b.getAttribute('data-m') === h.mat); });
     $$('#modal .ws-f').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-f') === wlFrame(h)); });
     $$('#modal .ws-m').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-m') === wlMat(h)); });
     $$('#modal .ws-s').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-z') === (h.size || 'm')); });
@@ -1734,11 +1816,11 @@
   }
   function hallEditModal(h) {
     UI.hall = UI.hall || {}; UI.hall.edit = { id: h.id, icon: h.icon || '', photo: h.photo || '' };
-    openModal('<div class="we"><h3>Изменить достижение</h3><div class="we-art"><div class="we-pv" id="we-pv">' + wlPiece({ frame: wlFrame(h), mat: wlMat(h), photo: h.photo, icon: h.icon }) + '</div><div class="we-b"><button type="button" class="btn-soft" data-action="hall-photo">Фото из галереи</button><button type="button" class="btn-soft" id="we-rm" data-action="hall-photo-del"' + (h.photo ? '' : ' style="display:none"') + '>Убрать фото</button></div></div>' +
+    openModal('<div class="we"><h3>Изменить достижение</h3><div class="we-art"><div class="we-pv" id="we-pv">' + wlPiece({ award: h.award, badge: h.badge, side: h.side, metal: h.metal, kind: h.kind, won: h.won, frame: wlFrame(h), mat: wlMat(h), photo: h.photo, icon: h.icon }) + '</div><div class="we-b"><button type="button" class="btn-soft" data-action="hall-photo">Фото из галереи</button><button type="button" class="btn-soft" id="we-rm" data-action="hall-photo-del"' + (h.photo ? '' : ' style="display:none"') + '>Убрать фото</button></div></div>' +
       '<div class="fld"><span>Или иконка</span>' + icRow(h.icon || '', 'hall-ice') + '</div><div class="fld"><span>Название</span><input id="he-n" maxlength="80" value="' + esc(h.name) + '"></div><div class="fld"><span>Описание</span><textarea id="he-w" rows="3" maxlength="400" placeholder="Ради чего это было">' + esc(h.why || '') + '</textarea></div>' +
       '<div class="modal-actions"><button class="btn-soft" data-action="modal-close">Отмена</button><button class="btn-primary" data-action="he-save">Сохранить</button></div></div>');
   }
-  function weRefresh() { var I = UI.hall.edit, h = byId(S.hall, I.id); if (!h) return; var pv = $('#we-pv'); if (pv) pv.innerHTML = wlPiece({ frame: wlFrame(h), mat: wlMat(h), photo: I.photo, icon: I.icon }); var rm = $('#we-rm'); if (rm) rm.style.display = I.photo ? '' : 'none'; $$('#modal .ic-b').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-e') === I.icon && !I.photo); }); }
+  function weRefresh() { var I = UI.hall.edit, h = byId(S.hall, I.id); if (!h) return; var pv = $('#we-pv'); if (pv) pv.innerHTML = wlPiece({ award: h.award, badge: h.badge, side: h.side, metal: h.metal, kind: h.kind, won: h.won, frame: wlFrame(h), mat: wlMat(h), photo: I.photo, icon: I.icon }); var rm = $('#we-rm'); if (rm) rm.style.display = I.photo ? '' : 'none'; $$('#modal .ic-b').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-e') === I.icon && !I.photo); }); }
   /* История действий: скрытые, удалённые и убранные ради выбора — отсюда их можно вернуть */
   function histPush(k, why) {
     S.hist = S.hist || []; var pp = k.tpl ? byId(S.pinned, k.tpl) : null;
@@ -1788,7 +1870,7 @@
       var o = M.opts[M.cfg], ci = M.ecat || 0;
       openModal('<div class="chm2 chc"><div class="chm-title"><button class="ico-btn sm" data-action="ch-back" title="Назад">' + ic('chevL') + '</button><b>Настройка действия</b></div>' +
         '<label class="iq-nm"><span>Название</span><input id="chc-name" maxlength="80" value="' + esc(o.text) + '" placeholder="Введите название действия"></label>' +
-        '<div class="chc-emo"><div class="chc-cur"><b>' + (o.icon || '☺') + '</b><span>Смайлик действия</span>' + (o.icon ? '<button type="button" class="chip-t sm" data-action="ch-emo" data-e="' + o.icon + '">Убрать</button>' : '') + '</div>' +
+        '<div class="chc-emo"><div class="chc-cur"><b>' + (o.icon || STK_SVG) + '</b><span>Смайлик действия</span>' + (o.icon ? '<button type="button" class="chip-t sm" data-action="ch-emo" data-e="' + o.icon + '">Убрать</button>' : '') + '</div>' +
         '<div class="emo-tabs">' + EMO_CATS.map(function (c, i) { return '<button type="button" class="emo-tab ' + (i === ci ? 'on' : '') + '" data-action="ch-emo-tab" data-i="' + i + '" title="' + c[1] + '">' + c[0] + '</button>'; }).join('') + '</div>' +
         '<div class="emo-grid">' + EMO_CATS[ci][2].map(function (e) { return '<button type="button" class="ico-pick ' + (o.icon === e ? 'on' : '') + '" data-action="ch-emo" data-e="' + e + '">' + e + '</button>'; }).join('') + '</div></div>' +
         '<div class="chc-h">Поддействия</div>' + (o.subs.length ? '<div class="chm-subs">' + o.subs.map(function (x, j) { return '<div class="ta-sub"><em>' + (j + 1) + '</em><span>' + esc(x) + '</span><button type="button" class="ico-btn sm" data-action="ch-sub-del" data-i="' + M.cfg + '" data-j="' + j + '">' + ic('trash') + '</button></div>'; }).join('') + '</div>' : '') +
@@ -1872,7 +1954,7 @@
       var n = k.subs ? k.subs.length : 0, dn = n ? k.subs.filter(function (s) { return s.done; }).length : 0, nI = k.ints ? k.ints.length : 0, open = UI.taskOpen[k.id] !== undefined ? !!UI.taskOpen[k.id] : !!nI;
       var lvl = n >= 10 ? 'hard' : n > 5 ? 'mid' : 'easy';
       var subs = n && open ? '<div class="subs">' + k.subs.map(function (s) {
-        return '<div class="sub ' + (s.done ? 'done' : '') + '"><button class="check sm ' + (s.done ? 'on' : '') + '" data-action="sub-toggle" data-id="' + k.id + '" data-sid="' + s.id + '"' + (arch ? ' disabled' : '') + '>' + (s.done ? ic('tick') : '') + '</button><span class="txt">' + esc(s.text) + (s.opt ? '<em class="t-opt">необяз.</em>' : '') + '</span></div>';
+        return '<div class="sub ' + (s.done ? 'done' : '') + '"><button class="check sm ' + (s.done ? 'on' : '') + '" data-action="sub-toggle" data-id="' + k.id + '" data-sid="' + s.id + '"' + (arch ? ' disabled' : '') + '>' + (s.done ? ic('tick') : '') + '</button><span class="txt">' + esc(s.text) + (s.opt ? '<em class="t-opt">необяз.</em>' : '') + '</span>' + (arch ? '' : '<button class="ico-btn sm sub-ed" data-action="sub-edit" data-id="' + k.id + '" data-sid="' + s.id + '" title="Редактировать">' + ic('pencil') + '</button>') + '</div>';
       }).join('') + '</div>' : '';
       var dueH = dueChip(k, arch), noteH = k.note ? '<div class="t-note"><span>📝</span><p>' + esc(k.note) + '</p></div>' : '';
       var isNew = UI.seenRows && !UI.seenRows[k.id] && !arch;
@@ -2085,7 +2167,7 @@
     return { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI };
   }
   document.addEventListener('pointerdown', function (e) {
-    var v = e.target.closest && e.target.closest('#bm-view'); if (!v || e.target.closest('.bm-pick')) return;
+    var v = e.target.closest && e.target.closest('#bm-view'); if (!v || e.target.closest('.bm-pick') || e.target.closest('.bm-ctx')) return;
     var p = curProj(); if (!p) return; var M = p.map || (p.map = { rot: 0, zoom: 1 });
     if (e.pointerType === 'touch') { BMP[e.pointerId] = { x: e.clientX, y: e.clientY }; if (Object.keys(BMP).length === 2 && BMD) { var pc = bmPinch(); BMD.pinch = { d0: pc.d, a0: pc.ang, z0: M.zoom || 1, r0: M.rot || 0 }; BMD.moved = true; BMD.id = null; BMD.mode = 'pinch'; return; } }
     if (e.button > 2) return;
@@ -2107,6 +2189,51 @@
       bmRedraw();
     } else if (BMD.mode === 'rot') { M.rot = Math.round(BMD.rot0 + (Math.atan2(pt.y, pt.x) - BMD.a0) * 180 / Math.PI); bmRedraw(); }
   });
+
+  /* ---------- меню ветки: ПКМ / долгое нажатие ---------- */
+  var BMT = null;
+  function bmCtxClose() { var m = $('#bm-ctx'); if (m) m.remove(); UI.bmCtx = null; }
+  function bmCtxShow(cx, cy, nid) {
+    var v = $('#bm-view'), p = curProj(); if (!v || !p) return; bmCtxClose();
+    var r = v.getBoundingClientRect(), pt = bmXY({ clientX: cx, clientY: cy });
+    UI.bmCtx = { nid: nid || null, pt: pt, mode: 'menu' };
+    var m = document.createElement('div'); m.id = 'bm-ctx'; m.className = 'bm-ctx';
+    m.style.left = Math.max(6, Math.min(r.width - 208, cx - r.left - 8)) + 'px'; m.style.top = Math.max(6, Math.min(r.height - 60, cy - r.top - 8)) + 'px';
+    v.appendChild(m); bmCtxPaint();
+    var mh = m.offsetHeight, tp = parseFloat(m.style.top); if (tp + mh > r.height - 6) m.style.top = Math.max(6, r.height - mh - 6) + 'px';
+  }
+  function bmCtxPaint() {
+    var m = $('#bm-ctx'), C = UI.bmCtx, p = curProj(); if (!m || !C || !p) return;
+    var f = C.nid ? bmFind(p.actions, C.nid) : null, B = function (k, i, t, cls) { return '<button class="bmc-b' + (cls ? ' ' + cls : '') + '" data-action="bmc" data-k="' + k + '"><i>' + i + '</i><span>' + t + '</span></button>'; };
+    if (C.mode === 'input') { m.innerHTML = '<div class="bmc-in"><b>' + (C.kind === 'sub' ? 'Новое подействие' : 'Новое действие') + '</b><input id="bmc-t" maxlength="120" placeholder="Название, Enter — создать" autocomplete="off"><div class="bmc-row"><button class="btn-soft sm" data-action="bmc" data-k="back">Назад</button><button class="btn-primary sm" data-action="bmc" data-k="ok">Создать</button></div></div>'; var i = $('#bmc-t'); if (i) setTimeout(function () { i.focus(); }, 30); return; }
+    m.innerHTML = (f ? '<div class="bmc-h">' + esc(f.n.text) + '</div>' + B('sub', '⑂', 'Создать подействие') + B('sib', '＋', 'Создать действие рядом') + B('done', f.n.done ? '↺' : '✓', f.n.done ? 'Вернуть в работу' : 'Выполнено') + B('edit', '✎', 'Изменить') + B('shape', '◇', 'Форма') + B('col', '🎨', 'Цвет') + B('dup', '⧉', 'Дублировать') + B('del', '🗑', 'Удалить', 'danger')
+      : '<div class="bmc-h">' + esc(p.name) + '</div>' + B('root', '＋', 'Создать действие здесь') + B('center', '⌖', 'В центр'));
+  }
+  function bmCtxCreate() {
+    var p = curProj(), C = UI.bmCtx, i = $('#bmc-t'); if (!p || !C || !i) return; var t = i.value.trim(); if (!t) { i.focus(); return; }
+    var n = { id: uid(), cat: Date.now(), text: t, icon: C.kind === 'sub' ? '' : '🧩', done: false, doneDate: null, subs: [] }, M = p.map || (p.map = { rot: 0, zoom: 1 }), rot = (M.rot || 0) * Math.PI / 180;
+    var par = null, list = p.actions;
+    if (C.kind === 'sub') { var f = bmFind(p.actions, C.nid); if (!f) return; par = f; f.n.subs = f.n.subs || []; list = f.n.subs; f.n.done = false; }
+    else if (C.kind === 'sib') { var g = bmFind(p.actions, C.nid); if (g && g.parent) { par = g.parent ? bmFind(p.actions, g.parent.id) : null; list = g.parent.subs; } }
+    var o = par ? bmLayout(p).pos[par.n.id] : { x: 0, y: 0 };
+    if (o && C.pt && (C.kind === 'sub' || C.kind === 'root' || !C.nid)) { var dx = C.pt.x - o.x, dy = C.pt.y - o.y; n.ang = Math.round((Math.atan2(dy, dx) - rot) * 180 / Math.PI); n.len = Math.max(90, Math.min(420, Math.round(Math.hypot(dx, dy)))); }
+    list.push(n); if (par) bmRecalc(p, par.n.id); syncProjStatus(p); UI.bmSel = n.id; bmCtxClose(); save(); render(); toast('Добавлено', true);
+  }
+  document.addEventListener('contextmenu', function (e) {
+    var v = e.target.closest && e.target.closest('#bm-view'); if (!v || e.target.closest('.bm-ctx') || e.target.closest('.bm-pick')) return;
+    var at = document.elementFromPoint(e.clientX, e.clientY), nd = at && at.closest ? at.closest('.bn') : null; bmCtxShow(e.clientX, e.clientY, nd ? nd.getAttribute('data-nid') === 'root' ? null : nd.getAttribute('data-nid') : null);
+    if (BMD) { BMD.moved = true; }
+    BMD = null; clearTimeout(BMT);
+  });
+  document.addEventListener('pointerdown', function (e) {
+    if (e.pointerType !== 'touch') { if (!e.target.closest || !e.target.closest('.bm-ctx')) bmCtxClose(); return; }
+    if (!e.target.closest) return; if (e.target.closest('.bm-ctx')) return; bmCtxClose();
+    var v = e.target.closest('#bm-view'); if (!v || e.target.closest('.bm-pick')) return;
+    var nd = e.target.closest('.bn'), x = e.clientX, y = e.clientY; clearTimeout(BMT);
+    BMT = setTimeout(function () { if (BMD && !BMD.moved && Object.keys(BMP).length < 2) { var id = nd && nd.getAttribute('data-nid') !== 'root' ? nd.getAttribute('data-nid') : null; BMD = null; if (navigator.vibrate) try { navigator.vibrate(12); } catch (er) { /* ignore */ } bmCtxShow(x, y, id); } }, 520);
+  });
+  ['pointerup', 'pointercancel'].forEach(function (ev) { document.addEventListener(ev, function () { clearTimeout(BMT); }); });
+  document.addEventListener('keydown', function (e) { if (e.target && e.target.id === 'bmc-t') { if (e.key === 'Enter') { e.preventDefault(); bmCtxCreate(); } else if (e.key === 'Escape') bmCtxClose(); e.stopPropagation(); } });
   function bmUp(e) {
     delete BMP[e.pointerId]; var v = $('#bm-view'); if (v) v.classList.remove('grab');
     if (!BMD) return; if (BMD.mode === 'pinch' && Object.keys(BMP).length > 0) return; var d = BMD; BMD = null;
@@ -2166,8 +2293,7 @@
       '<div class="pd-tabs">' + '<div class="plan-tabs">' + [['all', 'Все действия'], ['today', 'На сегодня'], ['map', 'Ветка']].map(function (x) { return '<button class="tab sm ' + (tab === x[0] ? 'on' : '') + '" data-action="proj-tab" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' + '</div>' +
       (tab === 'map' ? '<div class="glass inner">' + bmHtml(p) + '</div>' :
       '<div class="pd-bot"><div class="glass inner plan"><div class="plan-head"><b>' + (tab === 'today' ? plannedN + ' / ' + capP : dn + ' / ' + p.actions.length) + '</b>' + (tab === 'today' ? '<button class="btn-soft sm" data-action="plan-auto">Подобрать на сегодня</button>' : '') + '</div>' +
-      '<div class="progress"><i style="width:' + pc + '%"></i></div><div class="alist">' + rowsA + '</div>' +
-      '<button class="btn-primary wide-b" data-action="act-add">＋ Действие</button></div>' +
+      '<div class="progress"><i style="width:' + pc + '%"></i></div><button class="btn-primary wide-b" data-action="act-add">＋ Добавить действие</button><div class="alist">' + (rowsA || '<div class="empty">Пока нет действий. Добавь первое.</div>') + '</div></div>' +
       '<div class="glass inner det"><h4>Детали проекта</h4><ul><li>Всего действий: <b>' + p.actions.length + '</b></li><li>Начало: <b>' + fmtLong(p.created) + '</b></li>' +
       '<li>Статус: <b>' + STATUS[p.status] + '</b></li><li>Сегодня выполнено: <b>' + todayDone + '</b></li></ul></div></div>') + '</div>';
   }
@@ -2234,7 +2360,7 @@
       '<section class="glass hab-ring"><h3>Полезные привычки</h3><div class="rr">' + ringSvg(good, 104) + '<p>Выполнено<br>за 30 дней</p></div></section>' +
       '<section class="glass hab-ring"><h3>Вредные привычки</h3><div class="rr">' + ringSvg(bad, 104) + '<p>Воздержался<br>за 30 дней</p></div></section>' +
       '<section class="glass hab-rep"><div class="rep-head"><h3>Детальный отчёт</h3><div class="day-nav"><button class="dn-b" data-action="hab-day" data-n="-1" aria-label="Назад">' + ic('chevL') + '</button>' +
-      '<label class="dn-pill"><span class="dn-ic">' + ic('cal') + '</span><span class="dn-t"><b>' + esc(fmtShort(rd)) + '</b><small>' + (rd === t ? 'сегодня' : rd === addDays(t, -1) ? 'вчера' : 'нажми, чтобы выбрать') + '</small></span><input type="date" id="hab-date" value="' + rd + '" min="' + habMin() + '" max="' + t + '"></label><button class="dn-b" data-action="hab-day" data-n="1" aria-label="Вперёд"' + (rd >= t ? ' disabled' : '') + '>' + ic('chevR') + '</button></div></div>' +
+      '<button class="dn-pill" data-action="hab-pick"><span class="dn-ic">' + ic('cal') + '</span><span class="dn-t"><b>' + esc(fmtShort(rd)) + '</b><small>' + (rd === t ? 'сегодня' : rd === addDays(t, -1) ? 'вчера' : 'нажми, чтобы выбрать') + '</small></span></button><button class="dn-b" data-action="hab-day" data-n="1" aria-label="Вперёд"' + (rd >= t ? ' disabled' : '') + '>' + ic('chevR') + '</button></div></div>' +
       '<div class="rep-sum"><b>' + okL.length + ' из ' + act.length + '</b> привычек выполнено — ' + esc(fmtLong(rd)) + '</div>' +
       '<div class="rep-cols"><div><h5>Выполнено</h5><ul>' + (okL.map(function (h) { return li(h, true); }).join('') || '<li class="none">—</li>') + '</ul></div>' +
       '<div><h5>Не выполнено</h5><ul>' + (noL.map(function (h) { return li(h, false); }).join('') || '<li class="none">—</li>') + '</ul></div></div></section></div>';
@@ -2417,6 +2543,9 @@
     var e = $('#ta-ev'); if (e) T.ev = Math.max(1, Math.min(72, +e.value || 1));
     var n = $('#ta-note'); if (n) T.note = n.value;
   }
+  function clockCol(u, v) {
+    return '<div class="tm-col"><button type="button" class="ico-btn" data-action="ta-hm" data-u="' + u + '" data-d="1" aria-label="Больше">' + ic('plus') + '</button><b>' + v + '</b><button type="button" class="ico-btn" data-action="ta-hm" data-u="' + u + '" data-d="-1" aria-label="Меньше">' + ic('minus') + '</button></div>';
+  }
   function taskModal() {
     var T = UI.ta; T.cx = true; T.tm = T.tm || 'none';
     var oldCard = $('#modal .modal-card'), keep = oldCard ? oldCard.scrollTop : 0;
@@ -2424,8 +2553,8 @@
     function chk(act, on, label, sub) { return '<button type="button" class="ta-chk ' + (on ? 'on' : '') + '" data-action="' + act + '"><i>' + (on ? ic('tick') : '') + '</i><span><b>' + label + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span></button>'; }
     function tmCard(v, ico, t, s) { return '<button type="button" class="tm-card' + (T.tm === v ? ' on' : '') + '" data-action="ta-tm" data-s="' + v + '">' + ico + '<b>' + t + '</b><small>' + s + '</small></button>'; }
     var tmRow = '<div class="tm-cards">' + tmCard('none', '<svg class="di" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M7 7l10 10"/></svg>', 'Без времени', 'в любой момент дня') + tmCard('at', DI.at, 'Точное время', 'напомню в нужную минуту') + tmCard('every', DI.ev, 'Раз в N часов', 'снова и снова, с отсчётом') + '</div>' +
-      (T.tm === 'at' ? '<div class="tm-body"><label class="tm-time">' + DI.at + '<input id="ta-at" type="time" value="' + esc(T.at || '09:00') + '"></label><div class="tm-q">' + ['07:00', '09:00', '12:00', '15:00', '18:00', '21:00'].map(function (x) { return '<button type="button" class="chip-t sm' + (T.at === x ? ' on' : '') + '" data-action="ta-at-q" data-v="' + x + '">' + x + '</button>'; }).join('') + '</div></div>' : '') +
-      (T.tm === 'every' ? '<div class="tm-body"><div class="tm-step"><button type="button" class="ico-btn" data-action="ta-ev-q" data-d="-1">−</button><label class="tm-ev"><input id="ta-ev" type="number" min="1" max="72" value="' + (T.ev || 4) + '"><span>' + plural(T.ev || 4, ['час', 'часа', 'часов']) + '</span></label><button type="button" class="ico-btn" data-action="ta-ev-q" data-d="1">＋</button></div><div class="tm-q">' + [1, 2, 3, 4, 6, 8, 12, 24].map(function (x) { return '<button type="button" class="chip-t sm' + ((T.ev || 4) === x ? ' on' : '') + '" data-action="ta-ev-q" data-v="' + x + '">' + x + ' ч</button>'; }).join('') + '</div></div>' : '');
+      (T.tm === 'at' ? '<div class="tm-body"><div class="tm-clock">' + clockCol('h', (T.at || '09:00').slice(0, 2)) + '<i>:</i>' + clockCol('m', (T.at || '09:00').slice(3, 5)) + '</div><div class="tm-q">' + ['07:00', '09:00', '12:00', '15:00', '18:00', '21:00'].map(function (x) { return '<button type="button" class="chip-t sm' + (T.at === x ? ' on' : '') + '" data-action="ta-at-q" data-v="' + x + '">' + x + '</button>'; }).join('') + '</div></div>' : '') +
+      (T.tm === 'every' ? '<div class="tm-body"><div class="tm-step"><button type="button" class="ico-btn" data-action="ta-ev-q" data-d="-1" aria-label="Меньше">' + ic('minus') + '</button><label class="tm-ev"><input id="ta-ev" type="number" min="1" max="72" value="' + (T.ev || 4) + '"><span>' + plural(T.ev || 4, ['час', 'часа', 'часов']) + '</span></label><button type="button" class="ico-btn" data-action="ta-ev-q" data-d="1" aria-label="Больше">' + ic('plus') + '</button></div><div class="tm-q">' + [1, 2, 3, 4, 6, 8, 12, 24].map(function (x) { return '<button type="button" class="chip-t sm' + ((T.ev || 4) === x ? ' on' : '') + '" data-action="ta-ev-q" data-v="' + x + '">' + x + ' ч</button>'; }).join('') + '</div></div>' : '');
     openModal('<h3>' + (T.id ? 'Изменить действие' : 'Новое действие') + '</h3>' +
       '<div class="fld"><span>1. Название</span><input id="ta-text" maxlength="120" value="' + esc(T.text) + '" placeholder="Что нужно сделать"></div>' +
       '<div class="fld"><span>2. Смайлик (необязательно)</span>' + emojiPicker(T.icon, T) + '</div>' +
@@ -2688,11 +2817,20 @@
   function avatarHtml(cls) {
     return '<span class="avatar ' + (cls || '') + '">' + (S.profile.avatar ? '<img src="' + S.profile.avatar + '" alt="">' : '<span>' + esc((USER || '?').charAt(0).toUpperCase()) + '</span>') + '</span>';
   }
+  var PPI = {
+    cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+    flame: '<svg viewBox="0 0 24 24"><path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/></svg>',
+    trophy: '<svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5v1a3 3 0 0 0 3 3M16 6h3v1a3 3 0 0 1-3 3M12 13v4M8 21h8M10 17h4"/></svg>',
+    trend: '<svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-9M15 6h6v6"/></svg>',
+    bars: '<svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-7"/></svg>',
+    ok: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>'
+  };
+  function fmtShortD(d) { var p = String(d).split('-'); return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0].slice(2) : d; }
   function profPopHtml() {
-    var s = profStats(), R = function (k, v) { return '<div><span>' + k + '</span><b>' + v + '</b></div>'; };
+    var s = profStats(), R = function (k, v, i) { return '<div class="pp-t t-' + i + '"><i>' + PPI[i] + '</i><b>' + v + '</b><span>' + k + '</span></div>'; };
     return '<div class="pp-head">' + avatarHtml('big') + '<div class="pp-who"><b>' + esc(USER || '') + '</b><small>' + esc(s.rk.cur.name) + ' · ' + s.tt.xp + ' XP</small></div></div>' +
-      '<div class="pp-rows">' + R('Регистрация', esc(fmtLong(S.created || today()))) + R('Серия', s.si.streak + ' ' + plural(s.si.streak, ['день', 'дня', 'дней'])) + R('Макс. серия', s.bs + ' ' + plural(s.bs, ['день', 'дня', 'дней'])) +
-      R('КПД года', fmtPct(s.year) + '%') + R('КПД за 30 дней', fmtPct(s.avg) + '%') + R('Дней завершено', s.done) + '</div>' +
+      '<div class="pp-rows">' + R('Регистрация', esc(fmtShortD(S.created || today())), 'cal') + R('Серия', s.si.streak + ' ' + plural(s.si.streak, ['день', 'дня', 'дней']), 'flame') + R('Макс. серия', s.bs + ' ' + plural(s.bs, ['день', 'дня', 'дней']), 'trophy') +
+      R('КПД года', fmtPct(s.year) + '%', 'trend') + R('КПД 30 дней', fmtPct(s.avg) + '%', 'bars') + R('Дней завершено', s.done, 'ok') + '</div>' +
       '<div class="pp-btns"><button class="btn-primary" data-action="prof-view">Открыть профиль</button></div>';
   }
   function renderProf() { var p = $('#prof-pop'); p.innerHTML = profPopHtml(); p.classList.toggle('open', !!UI.profOpen); }
@@ -3106,6 +3244,11 @@
       softRender('[data-action="task-toggle"][data-id="' + k.id + '"]', 560);
       if (k.done && !k.noKpd) gainToast('Действие выполнено!', after - before);
     },
+    'sub-edit': function (el) {
+      var k = byId(S.tasks, el.getAttribute('data-id')); if (!k) return; var sb = byId(k.subs || [], el.getAttribute('data-sid')); if (!sb) return;
+      formModal({ title: 'Поддействие', values: { text: sb.text }, fields: [{ key: 'text', label: 'Название', type: 'text', max: 120 }],
+        onSubmit: function (v) { var t = (v.text || '').trim(); if (!t) { toast('Название не может быть пустым'); return false; } sb.text = t; save(); render(); } });
+    },
     'sub-toggle': function (el) {
       var k = byId(S.tasks, el.getAttribute('data-id')); if (!k) return;
       var s = byId(k.subs, el.getAttribute('data-sid')); if (!s) return;
@@ -3199,6 +3342,11 @@
     'ta-icon': function (el) { taRead(); var e = el.getAttribute('data-emo'); UI.ta.icon = UI.ta.icon === e ? '' : e; UI.ta.emoOpen = false; taskModal(); },
     'ta-emo-toggle': function () { taRead(); UI.ta.emoOpen = !UI.ta.emoOpen; taskModal(); },
     'ta-emo-tab': function (el) { taRead(); UI.ta.emoTab = +el.getAttribute('data-i'); taskModal(); },
+    'ta-hm': function (el) {
+      taRead(); var T = UI.ta, a = (T.at || '09:00').split(':'), h = +a[0], m = +a[1], d = +el.getAttribute('data-d');
+      if (el.getAttribute('data-u') === 'h') h = (h + d + 24) % 24; else { m += d * 5; if (m >= 60) { m = 0; h = (h + 1) % 24; } else if (m < 0) { m = 55; h = (h + 23) % 24; } }
+      T.at = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; taskModal();
+    },
     'ta-at-q': function (el) { taRead(); UI.ta.at = el.getAttribute('data-v'); taskModal(); },
     'ta-ev-q': function (el) { taRead(); var v = el.getAttribute('data-v'), d = el.getAttribute('data-d'); UI.ta.ev = Math.max(1, Math.min(72, v ? +v : (UI.ta.ev || 4) + +d)); taskModal(); },
     'ta-tm': function (el) { taRead(); UI.ta.tm = el.getAttribute('data-s'); if (UI.ta.tm === 'at' && !UI.ta.at) UI.ta.at = '09:00'; taskModal(); },
@@ -3262,6 +3410,10 @@
     'hall-style': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (h) hallStyleModal(h); },
     'hall-size': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; var o = ['s', 'm', 'l'], i = o.indexOf(h.size || 'm'); h.size = o[(i + 1) % 3]; save(); render(); hallMenuModal(h); },
     'hall-prof': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; closeModal(); H['show-toggle']({ getAttribute: function () { return 'h:' + h.id; } }); },
+    'wl-aw': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; h.award = el.getAttribute('data-a'); var wo = $('#ws-opt'); if (wo) wo.__a = null; wlRefresh(h); },
+    'wl-badge': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; h.badge = el.getAttribute('data-b'); wlRefresh(h); $$('#modal [data-action=wl-badge]').forEach(function (b) { b.classList.toggle('on', b === el); }); },
+    'wl-side': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; h.side = el.getAttribute('data-s'); wlRefresh(h); $$('#modal [data-action=wl-side]').forEach(function (b) { b.classList.toggle('on', b === el); }); },
+    'wl-mt': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; h.metal = el.getAttribute('data-m'); wlRefresh(h); },
     'wl-frame': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; h.frame = el.getAttribute('data-f'); wlRefresh(h); },
     'wl-mat': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; h.mat = el.getAttribute('data-m'); wlRefresh(h); },
     'wl-size': function (el) { var h = byId(S.hall, el.getAttribute('data-id')); if (!h) return; h.size = el.getAttribute('data-z'); wlRefresh(h); },
@@ -3375,6 +3527,16 @@
       bmSetAll(f.n, !f.n.done); bmRecalc(p, f.n.id); syncProjStatus(p); save(); render();
       var g = dayStats(today()).total - before; if (g > 0) gainToast('Действие выполнено!', g);
     },
+    'bmc': function (el) {
+      var k = el.getAttribute('data-k'), C = UI.bmCtx, p = curProj(); if (!C || !p) return;
+      if (k === 'sub' || k === 'sib' || k === 'root') { C.mode = 'input'; C.kind = k; bmCtxPaint(); return; }
+      if (k === 'back') { C.mode = 'menu'; bmCtxPaint(); return; }
+      if (k === 'ok') { bmCtxCreate(); return; }
+      if (k === 'center') { var M = p.map; M.px = 0; M.py = 0; bmApply(M); save(); bmCtxClose(); return; }
+      var nid = C.nid; UI.bmSel = nid; bmCtxClose();
+      if (k === 'done') H['bm-done'](); else if (k === 'edit') H['bm-edit'](); else if (k === 'shape') H['bm-shape'](); else if (k === 'col') H['bm-col'](); else if (k === 'del') H['bm-del']();
+      else if (k === 'dup') { var f = bmFind(p.actions, nid); if (!f) return; var cp = JSON.parse(JSON.stringify(f.n)); (function re(n) { n.id = uid(); delete n.ang; delete n.len; (n.subs || []).forEach(re); })(cp); cp.text += ' (копия)'; f.list.splice(f.i + 1, 0, cp); if (f.parent) bmRecalc(p, f.parent.id); syncProjStatus(p); save(); render(); }
+    },
     'bm-add': function () {
       var p = curProj(), id = UI.bmSel; if (!p) return;
       if (!id || id === 'root') { H['act-add'](); return; }
@@ -3413,7 +3575,7 @@
     'proj-add': function () {
       formModal({
         title: 'Новый проект', values: { icon: '🎯' },
-        fields: [{ key: 'name', label: 'Название', type: 'text', required: true }, { key: 'desc', label: 'Описание', type: 'textarea' },
+        fields: [{ key: 'name', label: 'Название', type: 'text', required: true }, { key: 'desc', label: 'Описание', type: 'textarea', rows: 2 },
           { key: 'icon', label: 'Иконка', type: 'icon' }, { key: 'avatar', label: 'Или своя аватарка', type: 'avatar' }],
         submit: 'Создать',
         onSubmit: function (v) {
@@ -3426,7 +3588,7 @@
       var p = curProj(); if (!p) return;
       formModal({
         title: 'Изменить проект', values: { name: p.name, desc: p.desc, icon: p.icon, avatar: p.avatar },
-        fields: [{ key: 'name', label: 'Название', type: 'text', required: true }, { key: 'desc', label: 'Описание', type: 'textarea' },
+        fields: [{ key: 'name', label: 'Название', type: 'text', required: true }, { key: 'desc', label: 'Описание', type: 'textarea', rows: 2 },
           { key: 'icon', label: 'Иконка', type: 'icon' }, { key: 'avatar', label: 'Или своя аватарка', type: 'avatar' }],
         onSubmit: function (v) { p.name = v.name; p.desc = v.desc || ''; p.icon = v.icon || p.icon; p.avatar = v.avatar || ''; save(); render(); }
       });
@@ -3516,6 +3678,10 @@
       var id = el.getAttribute('data-id'), h = byId(S.habits, id); if (!h) return;
       confirmBox('Удалить привычку «' + h.name + '»?', function () { S.habits = S.habits.filter(function (x) { return x.id !== id; }); save(); render(); });
     },
+    'hab-pick': function () { var d = parse(UI.habDate || today()); UI.hpY = d.getFullYear(); UI.hpM = d.getMonth(); habPicker(); },
+    'hcal-prev': function () { UI.hpM--; if (UI.hpM < 0) { UI.hpM = 11; UI.hpY--; } habPicker(true); },
+    'hcal-next': function () { UI.hpM++; if (UI.hpM > 11) { UI.hpM = 0; UI.hpY++; } habPicker(true); },
+    'hab-set': function (el) { var d = el.getAttribute('data-date'); if (!d || d > today() || d < habMin()) return; UI.habDate = d; closeModal(); render(); },
     'hab-day': function (el) {
       var d = addDays(UI.habDate, +el.getAttribute('data-n'));
       if (d > today() || d < habMin()) return;
@@ -4273,6 +4439,19 @@
   $('#btn-login').addEventListener('click', function () { doAuth('login'); });
   $('#btn-register').addEventListener('click', function () { doAuth('register'); });
 
+  /* ограничитель скорости прокрутки: слишком быстрый «взмах» гасится плавно, чтобы картинки успевали прорисоваться */
+  (function () {
+    var v = $('#view'); if (!v) return; var last = v.scrollTop, lt = performance.now(), touching = false, own = false, vel = 0, CAP = 2.1;
+    document.addEventListener('touchstart', function (e) { if (v.contains(e.target)) { touching = true; own = false; } }, { passive: true });
+    ['touchend', 'touchcancel'].forEach(function (n) { document.addEventListener(n, function () { touching = false; }, { passive: true }); });
+    function step(t) { if (!own) return; var dt = Math.min(34, t - lt); lt = t; var before = v.scrollTop; v.scrollTop = before + vel * dt; vel *= Math.pow(.93, dt / 16.7); last = v.scrollTop; if (Math.abs(vel) < .04 || last === before) { own = false; return; } requestAnimationFrame(step); }
+    v.addEventListener('scroll', function () {
+      var t = performance.now(), dt = Math.max(1, t - lt), st = v.scrollTop, sp = (st - last) / dt;
+      if (own) { return; }
+      if (!touching && Math.abs(sp) > CAP && dt < 80) { own = true; vel = sp > 0 ? CAP : -CAP; v.scrollTop = last + vel * Math.min(dt, 20); lt = t; requestAnimationFrame(step); return; }
+      last = st; lt = t;
+    }, { passive: true });
+  })();
   window.addEventListener('beforeunload', function () {
     try { talkCommit(); } catch (e) { /* ignore */ }
     if (S) { try { window.lifeOwlApi.saveStateSync(S); } catch (e) { /* ignore */ } }
